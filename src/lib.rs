@@ -1,11 +1,14 @@
 pub mod adapters;
 pub mod config;
+pub mod demo;
 pub mod diagnostics;
 pub mod events;
 pub mod pricing;
 pub mod proxy;
 pub mod reconcile;
 pub mod redact;
+pub mod report;
 pub mod store;
 pub mod tokenizer;
+pub mod tui;
 pub mod wrap;
