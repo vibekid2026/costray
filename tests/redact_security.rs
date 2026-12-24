@@ -204,3 +204,18 @@ fn test_redactor_disabled_passthrough() {
     let payload = json!({"access_token": "raw", "text": "sk-ant-api03-12345678901234567890"});
     assert_eq!(r.redact_json(&payload), payload);
 }
+
+#[test]
+fn test_github_pat_standalone_redacted() {
+    let r = Redactor::new(true);
+    let solo = "token: github_pat_11ABCDEF0123456789_xyz9876543210";
+    let cleaned = r.redact_str(solo);
+    assert!(
+        !cleaned.contains("github_pat_"),
+        "standalone github_pat_ leaked: {cleaned}"
+    );
+    assert!(
+        cleaned.contains("<redacted:github_token>"),
+        "expected redacted tag, got: {cleaned}"
+    );
+}

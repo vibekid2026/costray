@@ -139,7 +139,7 @@ pub struct AppState {
     pub diag_scroll: u16,
     pub inspector: Option<InspectorModal>,
 
-    pub last_data_version: i64,
+    pub last_data_version: (u64, i64),
 }
 
 impl AppState {
@@ -148,7 +148,7 @@ impl AppState {
         budget_usd: Option<f64>,
         live_proxy_addr: Option<SocketAddr>,
     ) -> anyhow::Result<Self> {
-        let ver = store.data_version().unwrap_or(0);
+        let ver = store.data_version().unwrap_or((0, 0));
         let mut app = Self {
             store,
             budget_usd,
@@ -689,6 +689,7 @@ impl AppState {
                                     .unwrap_or_else(|| {
                                         "(synthetic / contentless block — e.g. hidden reasoning or unseen prior)".to_string()
                                     });
+                                let content = sanitize_terminal_text(&content);
                                 self.inspector = Some(InspectorModal {
                                     title: format!("Turn #{turn_idx} · {tool}"),
                                     content,
@@ -802,4 +803,48 @@ fn category_to_drill_row(cat: &CategoryRow, key: String, expanded: bool) -> Dril
         output_usd: cat.output_usd,
         usd: cat.usd,
     }
+}
+
+/// Strips ANSI CSI (`\x1b[...`), OSC (`\x1b]...BEL/ST`), standalone ESC sequences,
+/// and raw C0/C1 control characters (preserving `\n` and `\t`) to prevent terminal
+/// escape injection when displaying captured tool output in the TUI modal.
+fn sanitize_terminal_text(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut chars = input.chars().peekable();
+    while let Some(ch) = chars.next() {
+        if ch == '\x1b' {
+            match chars.peek().copied() {
+                Some('[') => {
+                    // CSI sequence: ESC [ <params/intermediates> <final 0x40..=0x7E>
+                    chars.next();
+                    for c in chars.by_ref() {
+                        if ('@'..='~').contains(&c) {
+                            break;
+                        }
+                    }
+                }
+                Some(']') => {
+                    // OSC sequence: ESC ] ... terminated by BEL (\x07) or ST (ESC \)
+                    chars.next();
+                    while let Some(c) = chars.next() {
+                        if c == '\x07' {
+                            break;
+                        }
+                        if c == '\x1b' && chars.peek() == Some(&'\\') {
+                            chars.next();
+                            break;
+                        }
+                    }
+                }
+                Some(_) => {
+                    // Two-byte escape sequence
+                    chars.next();
+                }
+                None => {}
+            }
+        } else if ch == '\n' || ch == '\t' || !ch.is_control() {
+            out.push(ch);
+        }
+    }
+    out
 }

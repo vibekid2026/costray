@@ -510,3 +510,113 @@ fn test_session_correlation_and_is_main_threshold() {
     let p4 = parse_capture(&cap4, None, &EmptyPriorLookup, &redactor, &tc).unwrap();
     assert!(p4.session_id.starts_with("flow-"));
 }
+
+#[test]
+fn test_openai_chat_sse_redacts_secrets_split_across_deltas() {
+    let redactor = Redactor::new(true);
+    let tc = TokenCounter::new();
+    let req = json!({
+        "model": "gpt-4o",
+        "messages": [{"role": "user", "content": "Print env"}]
+    });
+    // Secret split across two SSE content deltas AND across two tool_call argument deltas
+    let sse = concat!(
+        "data: {\"id\":\"c1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"role\":\"assistant\",\"content\":\"Key: sk-ant-\"}}]}\n\n",
+        "data: {\"id\":\"c1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"content\":\"api03-ABCDEFGH1234567890abcdef\"}}]}\n\n",
+        "data: {\"id\":\"c1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"tc1\",\"function\":{\"name\":\"Bash\",\"arguments\":\"{\\\"cmd\\\":\\\"export MY_API_KEY=\"}}]}}]}\n\n",
+        "data: {\"id\":\"c1\",\"model\":\"gpt-4o\",\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"supersecret999\\\"}\"}}]}}]}\n\n",
+        "data: [DONE]\n\n"
+    );
+    let cap = RawCapture {
+        ts: 500.0,
+        host: "api.openai.com".into(),
+        path: "/v1/chat/completions".into(),
+        status: 200,
+        request_headers: vec![],
+        response_content_type: "text/event-stream".into(),
+        request_body: serde_json::to_vec(&req).unwrap(),
+        response_body: sse.as_bytes().to_vec(),
+        connection_id: Some("sse-split".into()),
+        ws_frames: None,
+    };
+    let parsed = parse_capture(&cap, None, &EmptyPriorLookup, &redactor, &tc).unwrap();
+    for (_, content) in &parsed.blocks {
+        assert!(
+            !content.contains("api03-ABCDEFGH1234567890abcdef"),
+            "split Anthropic key leaked in SSE block: {content}"
+        );
+        assert!(
+            !content.contains("supersecret999"),
+            "split env secret leaked in tool_call arguments: {content}"
+        );
+    }
+    assert!(
+        parsed
+            .blocks
+            .iter()
+            .any(|(_, c)| c.contains("<redacted:anthropic_key>")),
+        "expected redacted anthropic key marker in blocks: {:?}",
+        parsed.blocks
+    );
+}
+
+#[test]
+fn test_openai_responses_custom_tool_call_reads_input_field() {
+    let redactor = Redactor::new(true);
+    let tc = TokenCounter::new();
+    let req = json!({
+        "model": "gpt-5-codex",
+        "instructions": "You are Codex. working directory: C:\\Users\\dev\\my-app",
+        "input": [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Patch main.rs"}]}]
+    });
+    let resp = json!({
+        "id": "resp_custom_1",
+        "model": "gpt-5-codex",
+        "output": [
+            {
+                "type": "custom_tool_call",
+                "call_id": "call_patch_1",
+                "name": "apply_patch",
+                "input": "*** Begin Patch\n*** Update File: src/main.rs\n+println!(\"hello\");\n*** End Patch"
+            }
+        ],
+        "usage": {"input_tokens": 500, "output_tokens": 120}
+    });
+    let cap = RawCapture {
+        ts: 510.0,
+        host: "api.openai.com".into(),
+        path: "/v1/responses".into(),
+        status: 200,
+        request_headers: vec![],
+        response_content_type: "application/json".into(),
+        request_body: serde_json::to_vec(&req).unwrap(),
+        response_body: serde_json::to_vec(&resp).unwrap(),
+        connection_id: None,
+        ws_frames: None,
+    };
+    let parsed = parse_capture(&cap, None, &EmptyPriorLookup, &redactor, &tc).unwrap();
+    // Important #9: Windows drive-letter CWD extracted cleanly
+    assert_eq!(parsed.project.as_deref(), Some("C:\\Users\\dev\\my-app"));
+    // Important #8: custom_tool_call reads `input` field so raw_tokens > 0 and block holds patch text
+    let patch_ev = parsed
+        .events
+        .iter()
+        .find(|e| e.tool.as_deref() == Some("apply_patch"))
+        .expect("apply_patch event present");
+    assert!(
+        patch_ev.raw_tokens > 5,
+        "custom_tool_call raw_tokens was {} (likely ignored `input` field)",
+        patch_ev.raw_tokens
+    );
+    let bh = patch_ev.block_hash.as_deref().unwrap();
+    let block_text = parsed
+        .blocks
+        .iter()
+        .find(|(h, _)| h == bh)
+        .map(|(_, c)| c.as_str())
+        .unwrap_or("");
+    assert!(
+        block_text.contains("*** Begin Patch"),
+        "custom_tool_call block missing input payload: {block_text}"
+    );
+}

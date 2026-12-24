@@ -116,7 +116,12 @@ fn value_patterns() -> &'static ValuePatterns {
             ),
             (
                 Trigger::Literal("gh"),
-                r"(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})",
+                r"gh[pousr]_[A-Za-z0-9]{20,}",
+                "<redacted:github_token>",
+            ),
+            (
+                Trigger::Literal("github_pat_"),
+                r"github_pat_[A-Za-z0-9_]{20,}",
                 "<redacted:github_token>",
             ),
             (

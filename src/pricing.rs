@@ -386,39 +386,62 @@ impl PricingTable {
         let Ok(content) = std::fs::read_to_string(p) else {
             return table;
         };
-        let Ok(parsed) = toml::from_str::<PricesToml>(&content) else {
-            return table;
+        let parsed = match toml::from_str::<PricesToml>(&content) {
+            Ok(p) => p,
+            Err(e) => {
+                tracing::warn!("ignoring invalid prices.toml at {}: {e}", p.display());
+                return table;
+            }
         };
         for (name, ov) in parsed.models {
             let (Some(input), Some(output)) = (valid_rate(ov.input), valid_rate(ov.output)) else {
+                tracing::warn!(
+                    "ignoring prices.toml model '{name}' with invalid input/output rate"
+                );
                 continue;
             };
             let (def_cr, def_cw) = default_cache_mults(&name);
             let cache_read = match ov.cache_read {
                 Some(v) => match valid_rate(v) {
                     Some(ok) => ok,
-                    None => continue,
+                    None => {
+                        tracing::warn!(
+                            "ignoring prices.toml model '{name}' with invalid cache_read"
+                        );
+                        continue;
+                    }
                 },
                 None => input * def_cr,
             };
             let cache_write_5m = match ov.cache_write_5m {
                 Some(v) => match valid_rate(v) {
                     Some(ok) => ok,
-                    None => continue,
+                    None => {
+                        tracing::warn!(
+                            "ignoring prices.toml model '{name}' with invalid cache_write_5m"
+                        );
+                        continue;
+                    }
                 },
                 None => input * def_cw,
             };
             let in_mult = match ov.long_context_input_mult {
                 Some(v) => match valid_mult(v) {
                     Some(ok) => ok,
-                    None => continue,
+                    None => {
+                        tracing::warn!("ignoring prices.toml model '{name}' with invalid long_context_input_mult");
+                        continue;
+                    }
                 },
                 None => 1.0,
             };
             let out_mult = match ov.long_context_output_mult {
                 Some(v) => match valid_mult(v) {
                     Some(ok) => ok,
-                    None => continue,
+                    None => {
+                        tracing::warn!("ignoring prices.toml model '{name}' with invalid long_context_output_mult");
+                        continue;
+                    }
                 },
                 None => 1.0,
             };

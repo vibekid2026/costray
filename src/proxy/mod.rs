@@ -12,7 +12,7 @@ use hyper_util::client::legacy::connect::HttpConnector;
 use hyper_util::client::legacy::Client;
 use hyper_util::rt::{TokioExecutor, TokioIo};
 use tokio::net::TcpListener;
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, watch, OwnedSemaphorePermit, Semaphore};
 use tokio::task::JoinHandle;
 use tracing::{info, warn};
 
@@ -24,6 +24,9 @@ use crate::store::Store;
 use crate::tokenizer::TokenCounter;
 
 pub const LOOP_GUARD_HEADER: &str = "x-costray-loop-guard";
+const INGEST_QUEUE_CAP: usize = 32;
+/// 64 MB total queued tap memory budget (tracked in 1 KiB units).
+const INGEST_BUDGET_KIB: usize = 64 * 1024;
 
 pub(crate) type HttpClient = Client<hyper_rustls::HttpsConnector<HttpConnector>, http::ProxyBody>;
 
@@ -54,13 +57,39 @@ impl ProxyHandle {
     }
 }
 
+pub(crate) struct QueuedCapture {
+    pub capture: RawCapture,
+    pub _permit: OwnedSemaphorePermit,
+}
+
 pub(crate) struct ProxyState {
     pub local_addr: SocketAddr,
     pub upstreams: UpstreamConfig,
     pub tap_max_bytes: usize,
     pub client: HttpClient,
-    pub ingest_tx: mpsc::Sender<RawCapture>,
+    pub ingest_tx: mpsc::Sender<QueuedCapture>,
+    pub ingest_budget: Arc<Semaphore>,
     pub next_conn_id: AtomicU64,
+}
+
+impl ProxyState {
+    pub(crate) fn try_enqueue(&self, cap: RawCapture, approx_bytes: usize) {
+        let kib = approx_bytes.div_ceil(1024).clamp(1, INGEST_BUDGET_KIB) as u32;
+        let Ok(permit) = Arc::clone(&self.ingest_budget).try_acquire_many_owned(kib) else {
+            warn!("dropping captured turn: ingestion memory budget (64 MB) saturated");
+            return;
+        };
+        if self
+            .ingest_tx
+            .try_send(QueuedCapture {
+                capture: cap,
+                _permit: permit,
+            })
+            .is_err()
+        {
+            warn!("dropping captured turn: ingestion queue full or closed");
+        }
+    }
 }
 
 #[allow(deprecated)]
@@ -171,7 +200,8 @@ pub async fn start_proxy(
         .wrap_connector(http_connector);
     let client: HttpClient = Client::builder(TokioExecutor::new()).build(https);
 
-    let (ingest_tx, mut ingest_rx) = mpsc::channel::<RawCapture>(512);
+    let (ingest_tx, mut ingest_rx) = mpsc::channel::<QueuedCapture>(INGEST_QUEUE_CAP);
+    let ingest_budget = Arc::new(Semaphore::new(INGEST_BUDGET_KIB));
     let (shutdown_tx, mut shutdown_rx) = watch::channel(false);
 
     // Background ingestion worker
@@ -186,16 +216,17 @@ pub async fn start_proxy(
         let tokenizer = Arc::new(TokenCounter::new());
         let warm_tc = Arc::clone(&tokenizer);
         tokio::task::spawn_blocking(move || warm_tc.warm());
-        while let Some(capture) = ingest_rx.recv().await {
+        while let Some(queued) = ingest_rx.recv().await {
             let store_c = Arc::clone(&worker_store);
             let pricing_c = Arc::clone(&worker_pricing);
             let tokenizer_c = Arc::clone(&tokenizer);
             let redactor_c = redactor.clone();
             let hint_c = worker_hint.clone();
-            // Run CPU tokenization + SQLite commit on blocking pool so async runtime stays responsive
+            // Run CPU tokenization + SQLite commit on blocking pool so async runtime stays responsive.
+            // `_permit` stays held until `queued` drops at the end of the blocking task.
             let res = tokio::task::spawn_blocking(move || {
                 let parsed = parse_capture(
-                    &capture,
+                    &queued.capture,
                     hint_c.as_ref(),
                     store_c.as_ref(),
                     &redactor_c,
@@ -240,6 +271,7 @@ pub async fn start_proxy(
         tap_max_bytes: cfg.tap_max_bytes,
         client,
         ingest_tx,
+        ingest_budget,
         next_conn_id: AtomicU64::new(1),
     });
 

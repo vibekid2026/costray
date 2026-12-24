@@ -250,3 +250,84 @@ fn test_tui_home_detail_drilldown_inspector_and_diagnostics_render() {
         app.handle_key(key(KeyCode::Home));
     }
 }
+
+#[test]
+fn test_tui_poll_if_changed_same_store_and_ansi_sanitization() {
+    use costray::adapters::{parse_capture, EmptyPriorLookup, RawCapture};
+    use costray::redact::Redactor;
+    use costray::tokenizer::TokenCounter;
+
+    let store = Arc::new(Store::open_in_memory().unwrap());
+    let pricing = PricingTable::default_embedded();
+    let redactor = Redactor::new(true);
+    let tc = TokenCounter::new();
+
+    let mut app = AppState::new(Arc::clone(&store), None, None).unwrap();
+    assert_eq!(app.sessions.len(), 0);
+    app.poll_if_changed();
+    assert_eq!(app.sessions.len(), 0);
+
+    // Ingest a turn on the EXACT SAME Arc<Store> (simulating `costray proxy --tui`),
+    // containing ANSI CSI and OSC terminal escape sequences in a tool result!
+    let req = json!({
+        "model": "claude-sonnet-4-6",
+        "system": "System",
+        "messages": [
+            {"role": "user", "content": "Run test"},
+            {"role": "assistant", "content": [{"type": "tool_use", "id": "t1", "name": "Bash", "input": {"cmd": "ls"}}]},
+            {"role": "user", "content": [{"type": "tool_result", "tool_use_id": "t1", "content": "\u{1b}[31mRED ALERT\u{1b}[0m \u{1b}]0;evil-title\u{07}safe text"}]}
+        ]
+    });
+    let resp = json!({
+        "content": [{"type": "text", "text": "Done"}],
+        "usage": {"input_tokens": 500, "output_tokens": 50}
+    });
+    let cap = RawCapture {
+        ts: 1700000000.0,
+        host: "api.anthropic.com".into(),
+        path: "/v1/messages".into(),
+        status: 200,
+        request_headers: vec![("x-session-id".into(), "live-tui-sess".into())],
+        response_content_type: "application/json".into(),
+        request_body: serde_json::to_vec(&req).unwrap(),
+        response_body: serde_json::to_vec(&resp).unwrap(),
+        connection_id: None,
+        ws_frames: None,
+    };
+    let parsed = parse_capture(&cap, None, &EmptyPriorLookup, &redactor, &tc).unwrap();
+    store.ingest_turn(&parsed, &pricing).unwrap();
+
+    // Important #1: poll_if_changed MUST detect same-connection commit!
+    app.poll_if_changed();
+    assert_eq!(
+        app.sessions.len(),
+        1,
+        "poll_if_changed failed to detect commit on shared Arc<Store>"
+    );
+
+    // Open session -> expand first category (Messages / system tool use+output) -> tool -> call -> Inspector modal
+    app.handle_key(key(KeyCode::Down));
+    app.handle_key(key(KeyCode::Down));
+    app.handle_key(key(KeyCode::Enter));
+    // Expand rows until inspector modal opens on the Bash tool_result call
+    for _ in 0..8 {
+        if app.inspector.is_some() {
+            break;
+        }
+        app.handle_key(key(KeyCode::Enter));
+        if app.inspector.is_none() {
+            app.handle_key(key(KeyCode::Down));
+        }
+    }
+    let modal = app.inspector.as_ref().expect("inspector modal should open");
+    assert!(
+        !modal.content.contains('\u{1b}'),
+        "raw ESC byte leaked into TUI inspector modal: {:?}",
+        modal.content
+    );
+    assert!(
+        !modal.content.contains("evil-title"),
+        "OSC sequence body leaked into TUI inspector modal: {:?}",
+        modal.content
+    );
+}

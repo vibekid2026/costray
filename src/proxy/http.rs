@@ -4,19 +4,20 @@ use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use bytes::Bytes;
-use flate2::read::{DeflateDecoder, GzDecoder};
+use flate2::read::{DeflateDecoder, GzDecoder, ZlibDecoder};
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full, StreamBody};
 use hyper::body::{Frame, Incoming};
 use hyper::header::{HeaderName, HeaderValue, CONNECTION, HOST, UPGRADE};
 use hyper::{Request, Response, StatusCode, Uri};
-use tokio_stream::wrappers::UnboundedReceiverStream;
+use tokio_stream::wrappers::ReceiverStream;
 use tracing::warn;
 
 use crate::adapters::{is_matched_path, RawCapture};
 use crate::proxy::{resolve_upstream, ws, ProxyState, LOOP_GUARD_HEADER};
 
 pub type ProxyBody = BoxBody<Bytes, Infallible>;
+const STREAM_CHANNEL_CAP: usize = 32;
 
 fn plain_error(status: StatusCode, msg: impl Into<String>) -> Response<ProxyBody> {
     Response::builder()
@@ -49,9 +50,14 @@ fn is_hop_by_hop(name: &HeaderName) -> bool {
     )
 }
 
-fn is_loopback_host(host: &str) -> bool {
+pub(crate) fn is_loopback_host(host: &str) -> bool {
     let h = host.to_ascii_lowercase();
-    h == "127.0.0.1" || h == "localhost" || h == "::1" || h == "[::1]"
+    if h == "localhost" {
+        return true;
+    }
+    let bare = h.trim_start_matches('[').trim_end_matches(']');
+    bare.parse::<std::net::IpAddr>()
+        .is_ok_and(|ip| ip.is_loopback())
 }
 
 fn is_self_target(uri: &Uri, local_addr: std::net::SocketAddr) -> bool {
@@ -71,22 +77,67 @@ fn is_self_target(uri: &Uri, local_addr: std::net::SocketAddr) -> bool {
     port == local_addr.port()
 }
 
-fn decompress_if_needed(bytes: Vec<u8>, content_encoding: &str) -> Vec<u8> {
-    let enc = content_encoding.to_ascii_lowercase();
+fn read_bounded<R: Read>(reader: R, max_bytes: usize) -> Result<Vec<u8>, bool> {
+    let limit = max_bytes.saturating_add(1) as u64;
+    let mut out = Vec::new();
+    if reader.take(limit).read_to_end(&mut out).is_err() {
+        return Err(false);
+    }
+    if out.len() > max_bytes {
+        return Err(true);
+    }
+    Ok(out)
+}
+
+/// Decompresses tap copies with a hard `max_bytes` output cap so gzip/deflate bombs
+/// can never OOM the proxy. Returns `None` if decompression overflows `max_bytes` or
+/// encounters an unsupported `Content-Encoding`.
+fn decompress_bounded(bytes: Vec<u8>, content_encoding: &str, max_bytes: usize) -> Option<Vec<u8>> {
+    let enc = content_encoding.trim().to_ascii_lowercase();
+    if enc.is_empty() || enc == "identity" {
+        return Some(bytes);
+    }
     if enc.contains("gzip") {
-        let mut dec = GzDecoder::new(&bytes[..]);
-        let mut out = Vec::new();
-        if dec.read_to_end(&mut out).is_ok() {
-            return out;
-        }
-    } else if enc.contains("deflate") {
-        let mut dec = DeflateDecoder::new(&bytes[..]);
-        let mut out = Vec::new();
-        if dec.read_to_end(&mut out).is_ok() {
-            return out;
+        match read_bounded(GzDecoder::new(&bytes[..]), max_bytes) {
+            Ok(out) => return Some(out),
+            Err(true) => {
+                warn!("skipping tap ingestion: gzip response expanded beyond {max_bytes} byte cap");
+                return None;
+            }
+            Err(false) => {
+                warn!("skipping tap ingestion: invalid gzip payload");
+                return None;
+            }
         }
     }
-    bytes
+    if enc.contains("deflate") {
+        // RFC 1950 zlib-wrapped deflate is standard HTTP `Content-Encoding: deflate`;
+        // fall back to RFC 1951 raw deflate for non-conformant servers.
+        match read_bounded(ZlibDecoder::new(&bytes[..]), max_bytes) {
+            Ok(out) => return Some(out),
+            Err(true) => {
+                warn!(
+                    "skipping tap ingestion: deflate response expanded beyond {max_bytes} byte cap"
+                );
+                return None;
+            }
+            Err(false) => match read_bounded(DeflateDecoder::new(&bytes[..]), max_bytes) {
+                Ok(out) => return Some(out),
+                Err(true) => {
+                    warn!(
+                        "skipping tap ingestion: raw deflate response expanded beyond {max_bytes} byte cap"
+                    );
+                    return None;
+                }
+                Err(false) => {
+                    warn!("skipping tap ingestion: invalid deflate payload");
+                    return None;
+                }
+            },
+        }
+    }
+    warn!("skipping tap ingestion: unsupported content-encoding '{content_encoding}'");
+    None
 }
 
 fn is_websocket_upgrade(req: &Request<Incoming>) -> bool {
@@ -191,9 +242,9 @@ pub(crate) async fn handle_request(
     let should_tap = is_matched_path(&forwarded_path);
     let tap_max = state.tap_max_bytes;
 
-    // Stream request body downstream while tapping up to tap_max bytes for matched endpoints
+    // Stream request body downstream with bounded backpressure while tapping up to tap_max
     let (req_tx, req_rx) =
-        tokio::sync::mpsc::unbounded_channel::<Result<Frame<Bytes>, Infallible>>();
+        tokio::sync::mpsc::channel::<Result<Frame<Bytes>, Infallible>>(STREAM_CHANNEL_CAP);
     let (req_tap_tx, req_tap_rx) = tokio::sync::oneshot::channel::<Option<Vec<u8>>>();
     let mut incoming_body = req.into_body();
     tokio::spawn(async move {
@@ -204,7 +255,7 @@ pub(crate) async fn handle_request(
                 Ok(frame) => {
                     if !overflowed {
                         if let Some(data) = frame.data_ref() {
-                            if tap_buf.len() + data.len() <= tap_max {
+                            if data.len() <= tap_max.saturating_sub(tap_buf.len()) {
                                 tap_buf.extend_from_slice(data);
                             } else {
                                 overflowed = true;
@@ -212,7 +263,7 @@ pub(crate) async fn handle_request(
                             }
                         }
                     }
-                    if req_tx.send(Ok(frame)).is_err() {
+                    if req_tx.send(Ok(frame)).await.is_err() {
                         break;
                     }
                 }
@@ -222,7 +273,7 @@ pub(crate) async fn handle_request(
         let _ = req_tap_tx.send(if overflowed { None } else { Some(tap_buf) });
     });
 
-    let out_body: ProxyBody = BodyExt::boxed(StreamBody::new(UnboundedReceiverStream::new(req_rx)));
+    let out_body: ProxyBody = BodyExt::boxed(StreamBody::new(ReceiverStream::new(req_rx)));
     let Ok(out_req) = out_builder.body(out_body) else {
         return plain_error(
             StatusCode::BAD_GATEWAY,
@@ -261,11 +312,11 @@ pub(crate) async fn handle_request(
         }
     }
 
-    // Stream response chunks immediately to client while teeing into bounded tap buffer
+    // Stream response chunks immediately to client with bounded backpressure while teeing into tap
     let (resp_tx, resp_rx) =
-        tokio::sync::mpsc::unbounded_channel::<Result<Frame<Bytes>, Infallible>>();
+        tokio::sync::mpsc::channel::<Result<Frame<Bytes>, Infallible>>(STREAM_CHANNEL_CAP);
     let mut up_body = upstream_resp.into_body();
-    let ingest_tx = state.ingest_tx.clone();
+    let state_for_tap = Arc::clone(&state);
     let status_u16 = status.as_u16();
     let should_ingest = should_tap && status_u16 == 200;
 
@@ -278,7 +329,7 @@ pub(crate) async fn handle_request(
                 Ok(frame) => {
                     if !resp_overflowed {
                         if let Some(data) = frame.data_ref() {
-                            if resp_tap.len() + data.len() <= tap_max {
+                            if data.len() <= tap_max.saturating_sub(resp_tap.len()) {
                                 resp_tap.extend_from_slice(data);
                             } else {
                                 resp_overflowed = true;
@@ -286,7 +337,7 @@ pub(crate) async fn handle_request(
                             }
                         }
                     }
-                    if resp_tx.send(Ok(frame)).is_err() {
+                    if resp_tx.send(Ok(frame)).await.is_err() {
                         break;
                     }
                 }
@@ -296,26 +347,33 @@ pub(crate) async fn handle_request(
 
         if should_ingest && !resp_overflowed {
             if let Ok(Some(req_bytes)) = req_tap_rx.await {
-                let decoded_resp = decompress_if_needed(resp_tap, &content_encoding);
-                let cap = RawCapture {
-                    ts,
-                    host: upstream_host,
-                    path: forwarded_path,
-                    status: status_u16,
-                    request_headers: capture_headers,
-                    response_content_type: content_type,
-                    request_body: req_bytes,
-                    response_body: decoded_resp,
-                    connection_id: Some(conn_id),
-                    ws_frames: None,
-                };
-                let _ = ingest_tx.send(cap).await;
+                let decoded_opt = tokio::task::spawn_blocking(move || {
+                    decompress_bounded(resp_tap, &content_encoding, tap_max)
+                })
+                .await
+                .ok()
+                .flatten();
+                if let Some(decoded_resp) = decoded_opt {
+                    let approx = req_bytes.len().saturating_add(decoded_resp.len());
+                    let cap = RawCapture {
+                        ts,
+                        host: upstream_host,
+                        path: forwarded_path,
+                        status: status_u16,
+                        request_headers: capture_headers,
+                        response_content_type: content_type,
+                        request_body: req_bytes,
+                        response_body: decoded_resp,
+                        connection_id: Some(conn_id),
+                        ws_frames: None,
+                    };
+                    state_for_tap.try_enqueue(cap, approx);
+                }
             }
         }
     });
 
-    let stream_body: ProxyBody =
-        BodyExt::boxed(StreamBody::new(UnboundedReceiverStream::new(resp_rx)));
+    let stream_body: ProxyBody = BodyExt::boxed(StreamBody::new(ReceiverStream::new(resp_rx)));
     client_resp
         .body(stream_body)
         .unwrap_or_else(|_| plain_error(StatusCode::BAD_GATEWAY, "costray: response build error"))

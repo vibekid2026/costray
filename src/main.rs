@@ -133,7 +133,13 @@ async fn main() -> anyhow::Result<()> {
         .init();
 
     let cli = Cli::parse();
-    let cfg = Config::load().unwrap_or_default();
+    let cfg = match Config::load() {
+        Ok(c) => c,
+        Err(e) => {
+            tracing::warn!("failed to load config.toml, using defaults: {e:#}");
+            Config::default()
+        }
+    };
     let db_path = cli.db.unwrap_or(cfg.db_path);
     let prices_path = cli.prices.or(Some(cfg.prices_path));
 

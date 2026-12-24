@@ -837,7 +837,11 @@ fn parse_responses_item(
                 .and_then(Value::as_str)
                 .unwrap_or("unknown")
                 .to_string();
-            let args = obj.get("arguments").and_then(Value::as_str).unwrap_or("");
+            let args = match obj.get("arguments").or_else(|| obj.get("input")) {
+                Some(Value::String(s)) => s.clone(),
+                Some(other) => serde_json::to_string(other).unwrap_or_default(),
+                None => String::new(),
+            };
             let cid = obj
                 .get("call_id")
                 .and_then(Value::as_str)
@@ -994,8 +998,7 @@ fn reconstruct_chat_sse(
     let mut usage = None;
     let mut tool_calls: BTreeMap<usize, (String, String, String)> = BTreeMap::new();
 
-    for raw in chunks {
-        let chunk = redactor.redact_json(raw);
+    for chunk in chunks {
         if model.is_none() {
             model = chunk
                 .get("model")
@@ -1037,14 +1040,24 @@ fn reconstruct_chat_sse(
         }
     }
 
+    // Redact AFTER assembling streaming deltas so secrets split across chunk boundaries are caught.
+    let content = redactor.redact_str(&content);
+    let reasoning = redactor.redact_str(&reasoning);
     let tcs_val = tool_calls
         .into_values()
         .map(|(tid, name, args)| {
-            json!({
+            // If assembled arguments parse as JSON, also redact sensitive JSON keys inside them
+            let redacted_args = if let Ok(parsed_args) = serde_json::from_str::<Value>(&args) {
+                serde_json::to_string(&redactor.redact_json(&parsed_args))
+                    .unwrap_or_else(|_| redactor.redact_str(&args))
+            } else {
+                redactor.redact_str(&args)
+            };
+            redactor.redact_json(&json!({
                 "id": tid,
                 "type": "function",
-                "function": {"name": name, "arguments": args}
-            })
+                "function": {"name": name, "arguments": redacted_args}
+            }))
         })
         .collect();
     (model, id, content, reasoning, tcs_val, usage)

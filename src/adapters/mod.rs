@@ -301,18 +301,21 @@ pub(crate) fn resolve_session_id(
 pub(crate) fn extract_project_cwd(text: &str, wrap_hint: Option<&WrapHint>) -> Option<String> {
     static CWD_RE: OnceLock<Regex> = OnceLock::new();
     let re = CWD_RE.get_or_init(|| {
-        Regex::new(r#"(?i)(?:primary working directory:|working directory:|<cwd>)\s*([/\\][^"'<,\n\r\\]+)"#)
-            .expect("valid cwd regex")
+        Regex::new(
+            r#"(?i)(?:primary working directory:|working directory:|<cwd>)\s*([A-Za-z]:(?:\\\\|/)(?:[^"'<,\n\r\\]|\\\\)+|/[^"'<,\n\r\\]+)"#,
+        )
+        .expect("valid cwd regex")
     });
     if let Some(caps) = re.captures(text) {
-        let p = caps[1].trim().trim_end_matches('/');
+        let unescaped = caps[1].replace("\\\\", "\\");
+        let p = unescaped.trim().trim_end_matches(['/', '\\']);
         if !p.is_empty() {
             return Some(p.to_string());
         }
     }
     wrap_hint
         .and_then(|h| h.cwd.as_deref())
-        .map(|s| s.trim_end_matches('/').to_string())
+        .map(|s| s.trim_end_matches(['/', '\\']).to_string())
         .filter(|s| !s.is_empty())
 }
 

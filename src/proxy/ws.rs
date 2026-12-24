@@ -17,8 +17,8 @@ use tokio_tungstenite::WebSocketStream;
 use tracing::warn;
 
 use crate::adapters::RawCapture;
-use crate::proxy::http::ProxyBody;
-use crate::proxy::ProxyState;
+use crate::proxy::http::{is_loopback_host, ProxyBody};
+use crate::proxy::{ProxyState, LOOP_GUARD_HEADER};
 
 fn now_unix_secs() -> f64 {
     SystemTime::now()
@@ -30,6 +30,8 @@ fn now_unix_secs() -> f64 {
 #[derive(Default)]
 struct WsTurnTracker {
     cur_frames: Vec<Value>,
+    cur_bytes: usize,
+    overflowed: bool,
     cur_ts: f64,
     last_response_id: Option<String>,
 }
@@ -102,10 +104,14 @@ pub(crate) async fn handle_ws_upgrade(
                 | "sec-websocket-version"
                 | "sec-websocket-extensions"
                 | "content-length"
-        ) {
+        ) || lk == LOOP_GUARD_HEADER
+        {
             continue;
         }
         up_req_builder = up_req_builder.header(k.as_str(), v.as_str());
+    }
+    if is_loopback_host(&upstream_host) {
+        up_req_builder = up_req_builder.header(LOOP_GUARD_HEADER, "1");
     }
 
     let Ok(up_req) = up_req_builder.body(()) else {
@@ -137,25 +143,40 @@ pub(crate) async fn handle_ws_upgrade(
         let (mut u_sink, mut u_stream) = upstream_ws.split();
 
         let tracker = Arc::new(Mutex::new(WsTurnTracker::default()));
+        let tap_max = state.tap_max_bytes;
 
         let t_c2u = Arc::clone(&tracker);
         let c2u = async move {
             while let Some(Ok(msg)) = c_stream.next().await {
                 if let Message::Text(ref txt) = msg {
-                    if let Ok(mut val) = serde_json::from_str::<Value>(txt.as_str()) {
-                        if val.get("type").and_then(Value::as_str) == Some("response.create") {
-                            let mut tr = t_c2u.lock().await;
-                            if let Some(obj) = val.as_object_mut() {
-                                if !obj.contains_key("previous_response_id") {
-                                    if let Some(ref prev) = tr.last_response_id {
-                                        obj.insert("previous_response_id".to_string(), json!(prev));
+                    let frame_len = txt.len();
+                    if frame_len <= tap_max {
+                        if let Ok(mut val) = serde_json::from_str::<Value>(txt.as_str()) {
+                            if val.get("type").and_then(Value::as_str) == Some("response.create") {
+                                let mut tr = t_c2u.lock().await;
+                                if let Some(obj) = val.as_object_mut() {
+                                    if !obj.contains_key("previous_response_id") {
+                                        if let Some(ref prev) = tr.last_response_id {
+                                            obj.insert(
+                                                "previous_response_id".to_string(),
+                                                json!(prev),
+                                            );
+                                        }
                                     }
                                 }
+                                tr.cur_frames.clear();
+                                tr.cur_bytes = frame_len;
+                                tr.overflowed = false;
+                                tr.cur_ts = now_unix_secs();
+                                tr.cur_frames.push(val);
                             }
-                            tr.cur_frames.clear();
-                            tr.cur_ts = now_unix_secs();
-                            tr.cur_frames.push(val);
                         }
+                    } else if txt.contains("\"response.create\"") {
+                        let mut tr = t_c2u.lock().await;
+                        tr.cur_frames.clear();
+                        tr.cur_bytes = 0;
+                        tr.overflowed = true;
+                        tr.cur_ts = now_unix_secs();
                     }
                 }
                 if u_sink.send(msg).await.is_err() {
@@ -165,16 +186,22 @@ pub(crate) async fn handle_ws_upgrade(
         };
 
         let t_u2c = Arc::clone(&tracker);
-        let ingest_tx = state.ingest_tx.clone();
+        let state_u2c = Arc::clone(&state);
         let u2c = async move {
             while let Some(Ok(msg)) = u_stream.next().await {
-                let mut ready_capture: Option<RawCapture> = None;
+                let mut ready_capture: Option<(RawCapture, usize)> = None;
                 if let Message::Text(ref txt) = msg {
-                    if let Ok(val) = serde_json::from_str::<Value>(txt.as_str()) {
-                        let ftype = val.get("type").and_then(Value::as_str).unwrap_or("");
-                        let mut tr = t_u2c.lock().await;
-                        if !tr.cur_frames.is_empty() {
+                    let frame_len = txt.len();
+                    let mut tr = t_u2c.lock().await;
+                    if !tr.cur_frames.is_empty() && !tr.overflowed {
+                        if frame_len > tap_max.saturating_sub(tr.cur_bytes) {
+                            tr.overflowed = true;
+                            tr.cur_frames.clear();
+                            tr.cur_bytes = 0;
+                        } else if let Ok(val) = serde_json::from_str::<Value>(txt.as_str()) {
+                            let ftype = val.get("type").and_then(Value::as_str).unwrap_or("");
                             if ftype == "response.output_item.done" {
+                                tr.cur_bytes = tr.cur_bytes.saturating_add(frame_len);
                                 tr.cur_frames.push(val);
                             } else if ftype == "response.completed" {
                                 if let Some(id) =
@@ -182,29 +209,38 @@ pub(crate) async fn handle_ws_upgrade(
                                 {
                                     tr.last_response_id = Some(id.to_string());
                                 }
+                                tr.cur_bytes = tr.cur_bytes.saturating_add(frame_len);
                                 tr.cur_frames.push(val);
+                                let total_bytes = tr.cur_bytes;
                                 let frames = std::mem::take(&mut tr.cur_frames);
-                                ready_capture = Some(RawCapture {
-                                    ts: tr.cur_ts,
-                                    host: upstream_host.clone(),
-                                    path: forwarded_path.clone(),
-                                    status: 200,
-                                    request_headers: capture_headers.clone(),
-                                    response_content_type: "application/json".to_string(),
-                                    request_body: vec![],
-                                    response_body: vec![],
-                                    connection_id: Some(conn_id.clone()),
-                                    ws_frames: Some(frames),
-                                });
+                                tr.cur_bytes = 0;
+                                ready_capture = Some((
+                                    RawCapture {
+                                        ts: tr.cur_ts,
+                                        host: upstream_host.clone(),
+                                        path: forwarded_path.clone(),
+                                        status: 200,
+                                        request_headers: capture_headers.clone(),
+                                        response_content_type: "application/json".to_string(),
+                                        request_body: vec![],
+                                        response_body: vec![],
+                                        connection_id: Some(conn_id.clone()),
+                                        ws_frames: Some(frames),
+                                    },
+                                    total_bytes,
+                                ));
                             }
                         }
                     }
                 }
                 if c_sink.send(msg).await.is_err() {
+                    if let Some((cap, approx)) = ready_capture {
+                        state_u2c.try_enqueue(cap, approx);
+                    }
                     break;
                 }
-                if let Some(cap) = ready_capture {
-                    let _ = ingest_tx.send(cap).await;
+                if let Some((cap, approx)) = ready_capture {
+                    state_u2c.try_enqueue(cap, approx);
                 }
             }
         };

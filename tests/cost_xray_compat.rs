@@ -256,3 +256,74 @@ fn test_concurrent_sqlite_writers_and_readers() {
     let total_usd: f64 = sessions.iter().map(|s| s.total_usd).sum();
     assert!((total_usd - 0.18).abs() < 1e-6);
 }
+
+#[test]
+fn test_retroactive_aux_demotion_does_not_emit_false_turn1_cache_break() {
+    let store = Store::open_in_memory().unwrap();
+    let pricing = PricingTable::default_embedded();
+    let redactor = Redactor::new(true);
+    let tc = TokenCounter::new();
+
+    // Turn 0: lightweight aux Haiku title call with tiny static prompt (but wire input >= 2000)
+    let aux_req = json!({
+        "model": "claude-haiku-4-5",
+        "system": "Title helper",
+        "messages": [{"role": "user", "content": "Summarize thread"}]
+    });
+    let aux_resp = json!({
+        "content": [{"type": "text", "text": "Thread title"}],
+        "usage": {"input_tokens": 3_000, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0, "output_tokens": 12}
+    });
+    let cap0 = RawCapture {
+        ts: 100.0,
+        host: "api.anthropic.com".into(),
+        path: "/v1/messages".into(),
+        status: 200,
+        request_headers: vec![("x-claude-code-session-id".into(), "retro-aux-sess".into())],
+        response_content_type: "application/json".into(),
+        request_body: serde_json::to_vec(&aux_req).unwrap(),
+        response_body: serde_json::to_vec(&aux_resp).unwrap(),
+        connection_id: None,
+        ws_frames: None,
+    };
+    let p0 = parse_capture(&cap0, None, &EmptyPriorLookup, &redactor, &tc).unwrap();
+    store.ingest_turn(&p0, &pricing).unwrap();
+
+    // Turn 1: real main Opus call with large static scaffold (>10x larger than Turn 0)
+    let big_sys = "You are Claude Code.\n".repeat(400);
+    let main_req = json!({
+        "model": "claude-opus-4-6",
+        "system": big_sys,
+        "messages": [{"role": "user", "content": "Fix auth bug"}]
+    });
+    let main_resp = json!({
+        "content": [{"type": "text", "text": "Checking auth.rs"}],
+        "usage": {"input_tokens": 500, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 12_000, "output_tokens": 100}
+    });
+    let cap1 = RawCapture {
+        ts: 105.0,
+        host: "api.anthropic.com".into(),
+        path: "/v1/messages".into(),
+        status: 200,
+        request_headers: vec![("x-claude-code-session-id".into(), "retro-aux-sess".into())],
+        response_content_type: "application/json".into(),
+        request_body: serde_json::to_vec(&main_req).unwrap(),
+        response_body: serde_json::to_vec(&main_resp).unwrap(),
+        connection_id: None,
+        ws_frames: None,
+    };
+    let p1 = parse_capture(&cap1, None, &EmptyPriorLookup, &redactor, &tc).unwrap();
+    let out1 = store.ingest_turn(&p1, &pricing).unwrap();
+    assert!(
+        out1.cache_break.is_none(),
+        "Turn 1 falsely triggered cache break against retroactively demoted Turn 0 aux: {:?}",
+        out1.cache_break
+    );
+
+    let detail = store.get_session_detail("retro-aux-sess").unwrap().unwrap();
+    assert!(
+        detail.diagnostics.cache_breaks.is_empty(),
+        "expected no false cache breaks, got {:?}",
+        detail.diagnostics.cache_breaks
+    );
+}

@@ -2,6 +2,7 @@ pub mod import_cost_xray;
 
 use std::collections::HashSet;
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
 
 use anyhow::Context;
@@ -226,6 +227,7 @@ CREATE INDEX IF NOT EXISTS idx_events_mcp ON events(session_id, mcp_server);
 
 pub struct Store {
     conn: Mutex<Connection>,
+    write_gen: AtomicU64,
 }
 
 impl Store {
@@ -259,6 +261,7 @@ impl Store {
         conn.execute_batch(SCHEMA_SQL)?;
         Ok(Self {
             conn: Mutex::new(conn),
+            write_gen: AtomicU64::new(0),
         })
     }
 
@@ -282,6 +285,9 @@ impl Store {
         let outcome =
             Self::ingest_turn_in_tx(&tx, parsed, pricing, explicit_turn_idx, &mut seen_blocks)?;
         tx.commit()?;
+        if !outcome.skipped_duplicate {
+            self.write_gen.fetch_add(1, Ordering::Release);
+        }
         Ok(outcome)
     }
 
@@ -297,16 +303,19 @@ impl Store {
         let tx = guard.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let mut seen_blocks = HashSet::new();
         let mut outcomes = Vec::with_capacity(turns.len());
+        let mut any_written = false;
         for (parsed, explicit_idx) in turns {
-            outcomes.push(Self::ingest_turn_in_tx(
-                &tx,
-                parsed,
-                pricing,
-                *explicit_idx,
-                &mut seen_blocks,
-            )?);
+            let out =
+                Self::ingest_turn_in_tx(&tx, parsed, pricing, *explicit_idx, &mut seen_blocks)?;
+            if !out.skipped_duplicate {
+                any_written = true;
+            }
+            outcomes.push(out);
         }
         tx.commit()?;
+        if any_written {
+            self.write_gen.fetch_add(1, Ordering::Release);
+        }
         Ok(outcomes)
     }
 
@@ -376,16 +385,18 @@ impl Store {
         let prev_max_static = existing_sess.as_ref().map(|s| s.1).unwrap_or(0.0);
         let new_max_static = prev_max_static.max(rec.static_input_tokens);
         let cur_is_main = is_main_turn(rec.static_input_tokens, new_max_static);
+        let main_threshold = 0.5 * new_max_static;
 
-        // Fetch previous main turn fingerprint BEFORE inserting current turn
+        // Fetch previous main turn fingerprint BEFORE inserting current turn,
+        // excluding any earlier low-scaffold turns about to be retroactively demoted.
         let prev_main_fp: Option<TurnFingerprint> = tx
             .query_row(
                 "SELECT turn_idx, ts, model, is_main, compacted, wire_cached, wire_rewrote, wire_fresh,
                         system_hash, tools_hash, msg_hashes_json, tool_names_json
                  FROM turns
-                 WHERE session_id = ?1 AND is_main = 1
+                 WHERE session_id = ?1 AND is_main = 1 AND static_tokens >= ?2
                  ORDER BY turn_idx DESC LIMIT 1",
-                params![parsed.session_id],
+                params![parsed.session_id, main_threshold],
                 |r| {
                     let msg_json: String = r.get(10)?;
                     let tools_json: String = r.get(11)?;
@@ -931,10 +942,11 @@ impl Store {
         Ok(out)
     }
 
-    pub fn data_version(&self) -> anyhow::Result<i64> {
+    pub fn data_version(&self) -> anyhow::Result<(u64, i64)> {
+        let gen = self.write_gen.load(Ordering::Acquire);
         let guard = self.conn.lock().expect("store mutex poisoned");
         let v: i64 = guard.pragma_query_value(None, "data_version", |r| r.get(0))?;
-        Ok(v)
+        Ok((gen, v))
     }
 
     pub fn block_count(&self) -> anyhow::Result<i64> {

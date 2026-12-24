@@ -22,7 +22,11 @@ pub struct WrapOptions {
     pub redact: bool,
 }
 
-fn looks_like_costray_loopback(url: &str, costray_active: bool) -> bool {
+fn looks_like_costray_loopback(
+    url: &str,
+    costray_active: bool,
+    costray_proxy_addr: Option<&str>,
+) -> bool {
     let lower = url.to_ascii_lowercase();
     let is_loop = lower.starts_with("http://127.0.0.1:")
         || lower.starts_with("http://localhost:")
@@ -30,16 +34,28 @@ fn looks_like_costray_loopback(url: &str, costray_active: bool) -> bool {
     if !is_loop {
         return false;
     }
-    costray_active
-        || lower.contains("/anthropic")
-        || lower.contains("/openai")
-        || lower.contains("/gemini")
-        || lower.contains("/openrouter")
+    if costray_active {
+        return true;
+    }
+    if let Some(addr) = costray_proxy_addr {
+        let trimmed_addr = addr.trim().to_ascii_lowercase();
+        if !trimmed_addr.is_empty() && lower.contains(&trimmed_addr) {
+            return true;
+        }
+    }
+    false
 }
 
-fn clean_upstream(raw: &str, strip_v1: bool, costray_active: bool) -> Option<String> {
+fn clean_upstream(
+    raw: &str,
+    strip_v1: bool,
+    costray_active: bool,
+    costray_proxy_addr: Option<&str>,
+) -> Option<String> {
     let trimmed = raw.trim().trim_end_matches('/');
-    if trimmed.is_empty() || looks_like_costray_loopback(trimmed, costray_active) {
+    if trimmed.is_empty()
+        || looks_like_costray_loopback(trimmed, costray_active, costray_proxy_addr)
+    {
         return None;
     }
     if !trimmed.starts_with("http://") && !trimmed.starts_with("https://") {
@@ -62,36 +78,37 @@ pub fn build_wrap_env(
         .map(|(k, v)| (k.as_str(), v.as_str()))
         .collect();
     let active = map.get("COSTRAY_ACTIVE").copied() == Some("1");
+    let proxy_addr = map.get("COSTRAY_PROXY_ADDR").copied();
 
     let mut upstreams = UpstreamConfig::default();
     if let Some(v) = map
         .get("ANTHROPIC_BASE_URL")
-        .and_then(|s| clean_upstream(s, false, active))
+        .and_then(|s| clean_upstream(s, false, active, proxy_addr))
     {
         upstreams.anthropic = v;
     }
     if let Some(v) = map
         .get("OPENAI_BASE_URL")
-        .and_then(|s| clean_upstream(s, true, active))
+        .and_then(|s| clean_upstream(s, true, active, proxy_addr))
     {
         upstreams.openai = v;
     }
     if let Some(v) = map
         .get("GEMINI_API_BASE")
         .or_else(|| map.get("GOOGLE_GEMINI_BASE_URL"))
-        .and_then(|s| clean_upstream(s, false, active))
+        .and_then(|s| clean_upstream(s, false, active, proxy_addr))
     {
         upstreams.gemini = v;
     }
     if let Some(v) = map
         .get("CODE_ASSIST_ENDPOINT")
-        .and_then(|s| clean_upstream(s, false, active))
+        .and_then(|s| clean_upstream(s, false, active, proxy_addr))
     {
         upstreams.gemini_internal = v;
     }
     if let Some(v) = map
         .get("OPENROUTER_BASE_URL")
-        .and_then(|s| clean_upstream(s, true, active))
+        .and_then(|s| clean_upstream(s, true, active, proxy_addr))
     {
         upstreams.openrouter = v;
     }
@@ -129,6 +146,55 @@ pub fn build_wrap_env(
     ];
 
     (upstreams, injected)
+}
+
+#[cfg(unix)]
+async fn wait_child_forwarding_signals(
+    child: &mut tokio::process::Child,
+) -> std::io::Result<std::process::ExitStatus> {
+    use tokio::signal::unix::{signal, SignalKind};
+
+    let mut sigint = signal(SignalKind::interrupt())?;
+    let mut sigterm = signal(SignalKind::terminate())?;
+    loop {
+        tokio::select! {
+            st = child.wait() => return st,
+            Some(()) = sigint.recv() => {
+                // Forward SIGINT cleanly (do NOT SIGKILL: interactive agents like Claude Code
+                // use Ctrl-C to cancel the current generation while staying alive).
+                if let Some(pid) = child.id() {
+                    if let Ok(pid_i32) = i32::try_from(pid) {
+                        // SAFETY: pid belongs to our live child process; SIGINT is standard POSIX.
+                        unsafe {
+                            libc::kill(pid_i32, libc::SIGINT);
+                        }
+                    }
+                }
+            }
+            Some(()) = sigterm.recv() => {
+                if let Some(pid) = child.id() {
+                    if let Ok(pid_i32) = i32::try_from(pid) {
+                        // SAFETY: pid belongs to our live child process; SIGTERM is standard POSIX.
+                        unsafe {
+                            libc::kill(pid_i32, libc::SIGTERM);
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(not(unix))]
+async fn wait_child_forwarding_signals(
+    child: &mut tokio::process::Child,
+) -> std::io::Result<std::process::ExitStatus> {
+    loop {
+        tokio::select! {
+            st = child.wait() => return st,
+            _ = tokio::signal::ctrl_c() => {}
+        }
+    }
 }
 
 pub async fn run_wrap(opts: WrapOptions) -> anyhow::Result<i32> {
@@ -186,13 +252,7 @@ pub async fn run_wrap(opts: WrapOptions) -> anyhow::Result<i32> {
         .collect();
 
     let mut child = cmd.spawn()?;
-    let status = tokio::select! {
-        st = child.wait() => st?,
-        _ = tokio::signal::ctrl_c() => {
-            let _ = child.kill().await;
-            child.wait().await?
-        }
-    };
+    let status = wait_child_forwarding_signals(&mut child).await?;
 
     handle.shutdown().await;
 

@@ -1,3 +1,4 @@
+use std::convert::Infallible;
 use std::io::Write;
 use std::net::SocketAddr;
 use std::sync::Arc;
@@ -603,4 +604,361 @@ fn test_wrap_env_injection_and_upstream_chaining() {
     ];
     let (nested_upstreams, _) = build_wrap_env(20000, &nested_parent);
     assert_eq!(nested_upstreams.anthropic, "https://api.anthropic.com");
+
+    // 3. Important #4: Preserves legitimate local loopback proxy (e.g. LiteLLM/vLLM/Ollama)
+    //    when COSTRAY_ACTIVE is NOT set!
+    let local_llm_parent = vec![(
+        "OPENAI_BASE_URL".into(),
+        "http://127.0.0.1:4000/openai/v1".into(),
+    )];
+    let (local_upstreams, _) = build_wrap_env(20001, &local_llm_parent);
+    assert_eq!(local_upstreams.openai, "http://127.0.0.1:4000/openai");
+}
+
+#[tokio::test]
+async fn test_zlib_deflate_response_and_gzip_bomb_tap_cap() {
+    use flate2::write::{GzEncoder, ZlibEncoder};
+    use flate2::Compression;
+    use std::io::Write;
+
+    let store = Arc::new(Store::open_in_memory().unwrap());
+    let pricing = Arc::new(PricingTable::default_embedded());
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            tokio::spawn(async move {
+                let io = TokioIo::new(stream);
+                let _ = http1::Builder::new()
+                    .serve_connection(
+                        io,
+                        service_fn(|req: Request<Incoming>| async move {
+                            let path = req.uri().path().to_string();
+                            let _ = req.into_body().collect().await;
+                            if path == "/v1/messages" {
+                                // Standard HTTP Content-Encoding: deflate (RFC 1950 zlib-wrapped)
+                                let body = json!({
+                                    "id": "msg_zlib",
+                                    "model": "claude-sonnet-4-6",
+                                    "content": [{"type": "text", "text": "Zlib decoded ok"}],
+                                    "usage": {"input_tokens": 500, "output_tokens": 40}
+                                });
+                                let mut enc = ZlibEncoder::new(Vec::new(), Compression::default());
+                                enc.write_all(&serde_json::to_vec(&body).unwrap()).unwrap();
+                                let compressed = enc.finish().unwrap();
+                                Ok::<_, Infallible>(
+                                    Response::builder()
+                                        .status(StatusCode::OK)
+                                        .header("content-type", "application/json")
+                                        .header("content-encoding", "deflate")
+                                        .body(Full::new(Bytes::from(compressed)))
+                                        .unwrap(),
+                                )
+                            } else {
+                                // Gzip bomb: 256 KB zeros compresses to ~300 bytes (< 4 KB tap cap),
+                                // but decompresses far beyond the 4 KB tap cap!
+                                let mut enc = GzEncoder::new(Vec::new(), Compression::best());
+                                enc.write_all(&vec![b'A'; 256 * 1024]).unwrap();
+                                let bomb = enc.finish().unwrap();
+                                Ok::<_, Infallible>(
+                                    Response::builder()
+                                        .status(StatusCode::OK)
+                                        .header("content-type", "application/json")
+                                        .header("content-encoding", "gzip")
+                                        .body(Full::new(Bytes::from(bomb)))
+                                        .unwrap(),
+                                )
+                            }
+                        }),
+                    )
+                    .await;
+            });
+        }
+    });
+
+    let upstreams = UpstreamConfig {
+        anthropic: format!("http://{mock_addr}"),
+        openai: format!("http://{mock_addr}"),
+        ..Default::default()
+    };
+    let handle = start_proxy(
+        ProxyConfig {
+            bind_addr: "127.0.0.1:0".parse().unwrap(),
+            upstreams,
+            tap_max_bytes: 4096,
+            budget_usd: None,
+            redact: true,
+            wrap_hint: None,
+        },
+        Arc::clone(&store),
+        pricing,
+    )
+    .await
+    .unwrap();
+
+    // 1. RFC 1950 zlib deflate MUST decode & ingest
+    let req = serde_json::to_vec(&json!({
+        "model": "claude-sonnet-4-6",
+        "messages": [{"role": "user", "content": "deflate test"}]
+    }))
+    .unwrap();
+    let resp = http_post(
+        handle.addr,
+        "/anthropic/v1/messages",
+        &[("x-session-id", "zlib-sess")],
+        Bytes::from(req),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let _ = resp.into_body().collect().await.unwrap();
+
+    // 2. Gzip bomb relays untouched to client, does NOT OOM, and skips ingestion
+    let bomb_resp = http_post(
+        handle.addr,
+        "/openai/v1/chat/completions",
+        &[("x-session-id", "bomb-sess")],
+        Bytes::from_static(b"{\"model\":\"gpt-4o\",\"messages\":[]}"),
+    )
+    .await;
+    assert_eq!(bomb_resp.status(), StatusCode::OK);
+    let bomb_bytes = bomb_resp.into_body().collect().await.unwrap().to_bytes();
+    assert!(!bomb_bytes.is_empty());
+
+    handle.shutdown().await;
+
+    assert!(
+        store.get_session_detail("zlib-sess").unwrap().is_some(),
+        "RFC 1950 zlib Content-Encoding: deflate was not decoded and ingested"
+    );
+    assert!(
+        store.get_session_detail("bomb-sess").unwrap().is_none(),
+        "decompressed payload exceeding tap_max_bytes should be dropped from tap"
+    );
+}
+
+#[tokio::test]
+async fn test_mid_utf8_and_mid_sse_line_crlf_chunk_splits() {
+    let store = Arc::new(Store::open_in_memory().unwrap());
+    let pricing = Arc::new(PricingTable::default_embedded());
+
+    // Build CRLF SSE stream containing 4-byte emoji + Vietnamese UTF-8, split right in the middle
+    // of a multibyte UTF-8 character AND in the middle of a `data:` JSON line!
+    let full_sse = concat!(
+        "event: message_start\r\n",
+        "data: {\"type\":\"message_start\",\"message\":{\"model\":\"claude-sonnet-4-6\",\"usage\":{\"input_tokens\":300,\"cache_read_input_tokens\":700}}}\r\n\r\n",
+        "event: content_block_start\r\n",
+        "data: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\r\n\r\n",
+        "event: content_block_delta\r\n",
+        "data: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"Xin chào 🚀 Việt Nam\"}}\r\n\r\n",
+        "event: message_delta\r\n",
+        "data: {\"type\":\"message_delta\",\"usage\":{\"output_tokens\":88}}\r\n\r\n"
+    )
+    .as_bytes()
+    .to_vec();
+
+    // Slice into arbitrary 17-byte chunks so multibyte UTF-8 & CRLF frames are guaranteed split!
+    let chunks: Vec<Bytes> = full_sse.chunks(17).map(Bytes::copy_from_slice).collect();
+    let expected = full_sse.clone();
+
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let mock_addr = listener.local_addr().unwrap();
+    tokio::spawn(async move {
+        if let Ok((stream, _)) = listener.accept().await {
+            let io = TokioIo::new(stream);
+            let _ = http1::Builder::new()
+                .serve_connection(
+                    io,
+                    service_fn(move |req: Request<Incoming>| {
+                        let c = chunks.clone();
+                        async move {
+                            let _ = req.into_body().collect().await;
+                            let (tx, rx) =
+                                tokio::sync::mpsc::channel::<Result<Frame<Bytes>, Infallible>>(16);
+                            tokio::spawn(async move {
+                                for part in c {
+                                    let _ = tx.send(Ok(Frame::data(part))).await;
+                                }
+                            });
+                            let body = BodyExt::boxed(StreamBody::new(
+                                tokio_stream::wrappers::ReceiverStream::new(rx),
+                            ));
+                            Ok::<_, Infallible>(
+                                Response::builder()
+                                    .status(StatusCode::OK)
+                                    .header("content-type", "text/event-stream")
+                                    .body(body)
+                                    .unwrap(),
+                            )
+                        }
+                    }),
+                )
+                .await;
+        }
+    });
+
+    let upstreams = UpstreamConfig {
+        anthropic: format!("http://{mock_addr}"),
+        ..Default::default()
+    };
+    let handle = start_proxy(
+        ProxyConfig {
+            bind_addr: "127.0.0.1:0".parse().unwrap(),
+            upstreams,
+            tap_max_bytes: 1024 * 1024,
+            budget_usd: None,
+            redact: true,
+            wrap_hint: None,
+        },
+        Arc::clone(&store),
+        pricing,
+    )
+    .await
+    .unwrap();
+
+    let req = serde_json::to_vec(&json!({
+        "model": "claude-sonnet-4-6",
+        "messages": [{"role": "user", "content": "UTF-8 split test"}]
+    }))
+    .unwrap();
+    let resp = http_post(
+        handle.addr,
+        "/anthropic/v1/messages",
+        &[("x-session-id", "utf8-split-sess")],
+        Bytes::from(req),
+    )
+    .await;
+    assert_eq!(resp.status(), StatusCode::OK);
+    let relayed = resp.into_body().collect().await.unwrap().to_bytes();
+    assert_eq!(relayed.as_ref(), expected.as_slice());
+
+    handle.shutdown().await;
+    let detail = store
+        .get_session_detail("utf8-split-sess")
+        .unwrap()
+        .expect("split UTF-8 CRLF SSE ingested");
+    assert_eq!(detail.summary.n_turns, 1);
+    assert!((detail.summary.total_output - 88.0).abs() < 1e-6);
+}
+
+#[tokio::test]
+async fn test_self_target_port_without_header_and_ws_loop_guard_tap_cap() {
+    use futures_util::{SinkExt, StreamExt};
+    use tokio_tungstenite::tungstenite::Message;
+
+    let store = Arc::new(Store::open_in_memory().unwrap());
+    let pricing = Arc::new(PricingTable::default_embedded());
+
+    // 1. Upstream WS server that records whether LOOP_GUARD_HEADER arrived on loopback
+    let ws_listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let ws_addr = ws_listener.local_addr().unwrap();
+    let saw_loop_guard = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let saw_clone = Arc::clone(&saw_loop_guard);
+    tokio::spawn(async move {
+        if let Ok((stream, _)) = ws_listener.accept().await {
+            let mut ws = tokio_tungstenite::accept_hdr_async(
+                stream,
+                move |req: &tokio_tungstenite::tungstenite::handshake::server::Request, resp| {
+                    if req.headers().contains_key(LOOP_GUARD_HEADER) {
+                        saw_clone.store(true, std::sync::atomic::Ordering::SeqCst);
+                    }
+                    Ok(resp)
+                },
+            )
+            .await
+            .unwrap();
+            if let Some(Ok(Message::Text(_))) = ws.next().await {
+                let huge_output = "X".repeat(8192);
+                let completed = json!({
+                    "type": "response.completed",
+                    "response": {
+                        "id": "ws_huge_1",
+                        "model": "gpt-5-codex",
+                        "output": [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": huge_output}]}],
+                        "usage": {"input_tokens": 100, "output_tokens": 500}
+                    }
+                });
+                let _ = ws.send(Message::Text(completed.to_string().into())).await;
+                tokio::time::sleep(Duration::from_millis(200)).await;
+            }
+        }
+    });
+
+    // Reserve a fixed port so we can point `anthropic` directly at our OWN bound port (no header!)
+    let probe = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let self_addr = probe.local_addr().unwrap();
+    drop(probe);
+
+    let upstreams = UpstreamConfig {
+        anthropic: format!("http://{self_addr}"),
+        openai: format!("http://{ws_addr}"),
+        ..Default::default()
+    };
+    let handle = start_proxy(
+        ProxyConfig {
+            bind_addr: self_addr,
+            upstreams,
+            tap_max_bytes: 2048,
+            budget_usd: None,
+            redact: true,
+            wrap_hint: None,
+        },
+        Arc::clone(&store),
+        pricing,
+    )
+    .await
+    .unwrap();
+
+    // Direct self-target port WITHOUT LOOP_GUARD_HEADER must return 502 immediately
+    let self_resp = http_post(
+        handle.addr,
+        "/anthropic/v1/messages",
+        &[],
+        Bytes::from_static(b"{}"),
+    )
+    .await;
+    assert_eq!(self_resp.status(), StatusCode::BAD_GATEWAY);
+
+    // WS connect must attach LOOP_GUARD_HEADER to loopback upstream AND cap tap at 2048 bytes
+    let ws_req = tokio_tungstenite::tungstenite::http::Request::builder()
+        .uri(format!("ws://{}/openai/v1/responses", handle.addr))
+        .header("host", handle.addr.to_string())
+        .header("upgrade", "websocket")
+        .header("connection", "Upgrade")
+        .header("sec-websocket-version", "13")
+        .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==")
+        .header("x-session-id", "ws-cap-sess")
+        .body(())
+        .unwrap();
+    let (mut client_ws, _) = tokio_tungstenite::connect_async(ws_req).await.unwrap();
+    client_ws
+        .send(Message::Text(
+            json!({"type": "response.create", "model": "gpt-5-codex", "input": []})
+                .to_string()
+                .into(),
+        ))
+        .await
+        .unwrap();
+    let reply = client_ws
+        .next()
+        .await
+        .unwrap()
+        .unwrap()
+        .into_text()
+        .unwrap();
+    assert!(
+        reply.len() > 8000,
+        "oversized WS frame must still relay untouched"
+    );
+    let _ = client_ws.close(None).await;
+    handle.shutdown().await;
+
+    assert!(
+        saw_loop_guard.load(std::sync::atomic::Ordering::SeqCst),
+        "WS loopback connect did not attach X-Costray-Loop-Guard"
+    );
+    assert!(
+        store.get_session_detail("ws-cap-sess").unwrap().is_none(),
+        "oversized WS turn exceeding tap_max_bytes should not be stored"
+    );
 }
