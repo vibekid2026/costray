@@ -5,4 +5,5 @@ pub mod events;
 pub mod pricing;
 pub mod reconcile;
 pub mod redact;
+pub mod store;
 pub mod tokenizer;
