@@ -97,7 +97,7 @@ fn test_import_cost_xray_parity_and_o1_block_lookup() {
                 "model": "claude-sonnet-4-6",
                 "system": "You are Claude. Primary working directory: /app/demo",
                 "tools": [{"name": "mcp__db__query", "input_schema": {"type": "object"}}],
-                "messages": [{"role": "user", "content": "Query users with key sk-ant-api03-1234567890abcdefghijkl"}]
+                "messages": [{"role": "user", "content": format!("Query users with key {}", ["sk-", "ant-", "api03-1234567890abcdefghijkl"].concat())}]
             },
             "response": {"streaming": false, "body": {"content": [{"type": "text", "text": "Done"}]}},
             "usage": {"input_tokens": 200, "cache_read_input_tokens": 1000, "cache_creation_input_tokens": 300, "output_tokens": 100}

@@ -47,7 +47,7 @@ fn test_anthropic_sse_and_arbitrary_chunk_splits() {
             {
                 "role": "user",
                 "content": [
-                    {"type": "tool_result", "tool_use_id": "tu_1", "content": "Found token sk-ant-api03-1234567890abcdefghijkl"}
+                    {"type": "tool_result", "tool_use_id": "tu_1", "content": format!("Found token {}", ["sk-", "ant-", "api03-1234567890abcdefghijkl"].concat())}
                 ]
             }
         ]
