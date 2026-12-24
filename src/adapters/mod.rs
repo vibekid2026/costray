@@ -159,18 +159,12 @@ pub fn parse_capture(
     }
     let provider = detect_provider(capture)?;
     match provider {
-        ProviderKind::Anthropic => {
-            anthropic::parse(capture, wrap_hint, redactor, tokenizer)
-        }
-        ProviderKind::OpenAiChat => {
-            openai::parse_chat(capture, wrap_hint, redactor, tokenizer)
-        }
+        ProviderKind::Anthropic => anthropic::parse(capture, wrap_hint, redactor, tokenizer),
+        ProviderKind::OpenAiChat => openai::parse_chat(capture, wrap_hint, redactor, tokenizer),
         ProviderKind::OpenAiResponses => {
             openai::parse_responses(capture, wrap_hint, prior, redactor, tokenizer)
         }
-        ProviderKind::Gemini => {
-            gemini::parse(capture, wrap_hint, false, redactor, tokenizer)
-        }
+        ProviderKind::Gemini => gemini::parse(capture, wrap_hint, false, redactor, tokenizer),
         ProviderKind::GeminiInternal => {
             gemini::parse(capture, wrap_hint, true, redactor, tokenizer)
         }
@@ -246,7 +240,11 @@ pub(crate) fn resolve_session_id(
     wrap_hint: Option<&WrapHint>,
     connection_id: Option<&str>,
 ) -> String {
-    for h in ["x-claude-code-session-id", "x-session-id", "x-costray-session-id"] {
+    for h in [
+        "x-claude-code-session-id",
+        "x-session-id",
+        "x-costray-session-id",
+    ] {
         if let Some(v) = header_ci(headers, h) {
             let trimmed = v.trim();
             if !trimmed.is_empty() {
@@ -449,7 +447,11 @@ pub(crate) fn json_u64(v: Option<&Value>) -> u64 {
     match v {
         Some(Value::Number(n)) => n
             .as_u64()
-            .or_else(|| n.as_f64().filter(|f| f.is_finite() && *f >= 0.0).map(|f| f as u64))
+            .or_else(|| {
+                n.as_f64()
+                    .filter(|f| f.is_finite() && *f >= 0.0)
+                    .map(|f| f as u64)
+            })
             .unwrap_or(0),
         _ => 0,
     }

@@ -13,7 +13,10 @@ use crate::tokenizer::TokenCounter;
 
 fn openai_window(model: &str) -> u64 {
     let m = model.to_ascii_lowercase();
-    if m.contains("gpt-5.5") || m.contains("gpt-5.4") || m.contains("gpt-4.1") || m.contains("codex")
+    if m.contains("gpt-5.5")
+        || m.contains("gpt-5.4")
+        || m.contains("gpt-4.1")
+        || m.contains("codex")
     {
         1_000_000
     } else if m.contains("gpt-5") {
@@ -93,7 +96,10 @@ pub fn parse_chat(
             .and_then(Value::as_array)
             .cloned()
             .unwrap_or_default();
-        let m = resp.get("model").and_then(Value::as_str).map(str::to_string);
+        let m = resp
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::to_string);
         let id = resp.get("id").and_then(Value::as_str).map(str::to_string);
         let u = resp.get("usage").cloned();
         (m, id, text, reasoning, tcs, u)
@@ -367,7 +373,11 @@ pub fn parse_chat(
         session_name,
         model,
         window_size,
-        status: if capture.status == 0 { 200 } else { capture.status },
+        status: if capture.status == 0 {
+            200
+        } else {
+            capture.status
+        },
         ts: capture.ts,
         provider: ProviderKind::OpenAiChat,
         thinking_r: 1.0,
@@ -394,38 +404,40 @@ pub fn parse_responses(
     redactor: &Redactor,
     tokenizer: &TokenCounter,
 ) -> Option<ParsedTurn> {
-    let (req_obj, out_items, resp_id, resp_model, usage_val) = if let Some(ref frames) =
-        capture.ws_frames
-    {
-        extract_ws_responses_turn(frames, redactor)?
-    } else {
-        let raw_req: Value = serde_json::from_slice(&capture.request_body).ok()?;
-        if !raw_req.is_object() {
-            return None;
-        }
-        let req = redactor.redact_json(&raw_req);
-        let is_sse = capture
-            .response_content_type
-            .to_ascii_lowercase()
-            .contains("text/event-stream");
-        if is_sse {
-            let events = parse_sse_events(&capture.response_body);
-            let (out, id, m, u) = extract_responses_sse(&events, redactor);
-            (req, out, id, m, u)
+    let (req_obj, out_items, resp_id, resp_model, usage_val) =
+        if let Some(ref frames) = capture.ws_frames {
+            extract_ws_responses_turn(frames, redactor)?
         } else {
-            let raw_resp: Value = serde_json::from_slice(&capture.response_body).ok()?;
-            let resp = redactor.redact_json(&raw_resp);
-            let out = resp
-                .get("output")
-                .and_then(Value::as_array)
-                .cloned()
-                .unwrap_or_default();
-            let id = resp.get("id").and_then(Value::as_str).map(str::to_string);
-            let m = resp.get("model").and_then(Value::as_str).map(str::to_string);
-            let u = resp.get("usage").cloned();
-            (req, out, id, m, u)
-        }
-    };
+            let raw_req: Value = serde_json::from_slice(&capture.request_body).ok()?;
+            if !raw_req.is_object() {
+                return None;
+            }
+            let req = redactor.redact_json(&raw_req);
+            let is_sse = capture
+                .response_content_type
+                .to_ascii_lowercase()
+                .contains("text/event-stream");
+            if is_sse {
+                let events = parse_sse_events(&capture.response_body);
+                let (out, id, m, u) = extract_responses_sse(&events, redactor);
+                (req, out, id, m, u)
+            } else {
+                let raw_resp: Value = serde_json::from_slice(&capture.response_body).ok()?;
+                let resp = redactor.redact_json(&raw_resp);
+                let out = resp
+                    .get("output")
+                    .and_then(Value::as_array)
+                    .cloned()
+                    .unwrap_or_default();
+                let id = resp.get("id").and_then(Value::as_str).map(str::to_string);
+                let m = resp
+                    .get("model")
+                    .and_then(Value::as_str)
+                    .map(str::to_string);
+                let u = resp.get("usage").cloned();
+                (req, out, id, m, u)
+            }
+        };
 
     let previous_response_id = req_obj
         .get("previous_response_id")
@@ -435,7 +447,9 @@ pub fn parse_responses(
     let new_input: Vec<Value> = match req_obj.get("input") {
         Some(Value::Array(arr)) => arr.clone(),
         Some(Value::String(s)) => {
-            vec![json!({"type": "message", "role": "user", "content": [{"type": "input_text", "text": s}]})]
+            vec![
+                json!({"type": "message", "role": "user", "content": [{"type": "input_text", "text": s}]}),
+            ]
         }
         _ => Vec::new(),
     };
@@ -563,7 +577,9 @@ pub fn parse_responses(
     let mut msg_hashes = Vec::with_capacity(full_input.len());
     let mut user_texts = Vec::new();
     for item in &full_input {
-        msg_hashes.push(content_hash(&serde_json::to_string(item).unwrap_or_default()));
+        msg_hashes.push(content_hash(
+            &serde_json::to_string(item).unwrap_or_default(),
+        ));
         collect_user_texts_from_item(item, &mut user_texts);
         events.extend(parse_responses_item(
             item,
@@ -654,7 +670,11 @@ pub fn parse_responses(
         session_name,
         model,
         window_size,
-        status: if capture.status == 0 { 200 } else { capture.status },
+        status: if capture.status == 0 {
+            200
+        } else {
+            capture.status
+        },
         ts: capture.ts,
         provider: ProviderKind::OpenAiResponses,
         thinking_r: 1.0,
@@ -673,7 +693,13 @@ pub fn parse_responses(
     })
 }
 
-type WsTurnParts = (Value, Vec<Value>, Option<String>, Option<String>, Option<Value>);
+type WsTurnParts = (
+    Value,
+    Vec<Value>,
+    Option<String>,
+    Option<String>,
+    Option<Value>,
+);
 
 fn extract_ws_responses_turn(frames: &[Value], redactor: &Redactor) -> Option<WsTurnParts> {
     let mut req: Option<Value> = None;
@@ -736,7 +762,10 @@ fn extract_responses_sse(
             "response.completed" => {
                 if let Some(resp) = ev.get("response") {
                     resp_id = resp.get("id").and_then(Value::as_str).map(str::to_string);
-                    resp_model = resp.get("model").and_then(Value::as_str).map(str::to_string);
+                    resp_model = resp
+                        .get("model")
+                        .and_then(Value::as_str)
+                        .map(str::to_string);
                     if let Some(arr) = resp.get("output").and_then(Value::as_array) {
                         out_items = arr.clone();
                     }
@@ -808,10 +837,7 @@ fn parse_responses_item(
                 .and_then(Value::as_str)
                 .unwrap_or("unknown")
                 .to_string();
-            let args = obj
-                .get("arguments")
-                .and_then(Value::as_str)
-                .unwrap_or("");
+            let args = obj.get("arguments").and_then(Value::as_str).unwrap_or("");
             let cid = obj
                 .get("call_id")
                 .and_then(Value::as_str)
@@ -971,7 +997,10 @@ fn reconstruct_chat_sse(
     for raw in chunks {
         let chunk = redactor.redact_json(raw);
         if model.is_none() {
-            model = chunk.get("model").and_then(Value::as_str).map(str::to_string);
+            model = chunk
+                .get("model")
+                .and_then(Value::as_str)
+                .map(str::to_string);
         }
         if id.is_none() {
             id = chunk.get("id").and_then(Value::as_str).map(str::to_string);

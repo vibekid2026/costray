@@ -6,7 +6,9 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
-use crate::adapters::{parse_capture, RawCapture, WrapHint};
+use crate::adapters::{
+    parse_capture, ParsedTurn, PriorHistoryLookup, PriorTurnState, RawCapture, WrapHint,
+};
 use crate::pricing::PricingTable;
 use crate::redact::Redactor;
 use crate::store::Store;
@@ -43,7 +45,10 @@ fn load_blocks_map(session_dir: &Path) -> HashMap<String, Value> {
     map
 }
 
-fn decode_messages_slot(slot: &Map<String, Value>, blocks: &HashMap<String, Value>) -> Option<Value> {
+fn decode_messages_slot(
+    slot: &Map<String, Value>,
+    blocks: &HashMap<String, Value>,
+) -> Option<Value> {
     let refs: Vec<String> = if let Some(arr) = slot.get("$m").and_then(Value::as_array) {
         arr.iter()
             .filter_map(|v| v.as_str().map(str::to_string))
@@ -225,11 +230,69 @@ pub fn import_single_session_dir(
     });
 
     if is_ws {
-        import_ws_records(&records, &session_id, agent_hint.as_deref(), store, pricing, redactor, tokenizer, &mut stats)?;
+        import_ws_records(
+            &records,
+            &session_id,
+            agent_hint.as_deref(),
+            store,
+            pricing,
+            redactor,
+            tokenizer,
+            &mut stats,
+        )?;
     } else {
-        import_http_records(&records, &session_id, agent_hint.as_deref(), store, pricing, redactor, tokenizer, &mut stats)?;
+        import_http_records(
+            &records,
+            &session_id,
+            agent_hint.as_deref(),
+            store,
+            pricing,
+            redactor,
+            tokenizer,
+            &mut stats,
+        )?;
     }
     Ok(stats)
+}
+
+struct BatchPriorLookup<'a> {
+    store: &'a Store,
+    in_flight: HashMap<String, PriorTurnState>,
+}
+
+impl<'a> BatchPriorLookup<'a> {
+    fn new(store: &'a Store) -> Self {
+        Self {
+            store,
+            in_flight: HashMap::new(),
+        }
+    }
+
+    fn record(&mut self, parsed: &ParsedTurn) {
+        if let Some(ref rid) = parsed.response_id {
+            let carried: Vec<Value> = parsed
+                .carried_messages_json
+                .as_deref()
+                .and_then(|s| serde_json::from_str(s).ok())
+                .unwrap_or_default();
+            self.in_flight.insert(
+                rid.clone(),
+                PriorTurnState {
+                    session_id: parsed.session_id.clone(),
+                    carried_messages: carried,
+                },
+            );
+        }
+    }
+}
+
+impl PriorHistoryLookup for BatchPriorLookup<'_> {
+    fn find_prior_turn(&self, response_id: &str) -> Option<PriorTurnState> {
+        self.in_flight
+            .get(response_id)
+            .cloned()
+            .or_else(|| self.store.find_prior_turn(response_id))
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -249,6 +312,8 @@ fn import_http_records(
         default_session_id: Some(session_id.to_string()),
     };
 
+    let mut prior = BatchPriorLookup::new(store);
+    let mut batch: Vec<(ParsedTurn, Option<i64>)> = Vec::with_capacity(records.len());
     let mut turn_idx: i64 = 0;
     for rec in records {
         let status = rec.get("status").and_then(Value::as_u64).unwrap_or(200) as u16;
@@ -292,7 +357,10 @@ fn import_http_records(
 
         let (ctype, resp_bytes) = if is_streaming {
             let mut buf = String::new();
-            if let Some(evs) = resp_val.and_then(|r| r.get("events")).and_then(Value::as_array) {
+            if let Some(evs) = resp_val
+                .and_then(|r| r.get("events"))
+                .and_then(Value::as_array)
+            {
                 for ev in evs {
                     buf.push_str("data: ");
                     buf.push_str(&serde_json::to_string(ev).unwrap_or_default());
@@ -343,14 +411,17 @@ fn import_http_records(
             connection_id: None,
             ws_frames: None,
         };
-        if let Some(parsed) = parse_capture(&cap, Some(&hint), store, redactor, tokenizer) {
-            let outcome = store.ingest_turn_with_idx(&parsed, pricing, Some(turn_idx))?;
-            if outcome.skipped_duplicate {
-                stats.turns_skipped += 1;
-            } else {
-                stats.turns_imported += 1;
-            }
+        if let Some(parsed) = parse_capture(&cap, Some(&hint), &prior, redactor, tokenizer) {
+            prior.record(&parsed);
+            batch.push((parsed, Some(turn_idx)));
             turn_idx += 1;
+        }
+    }
+    for outcome in store.ingest_turns_batch(&batch, pricing)? {
+        if outcome.skipped_duplicate {
+            stats.turns_skipped += 1;
+        } else {
+            stats.turns_imported += 1;
         }
     }
     Ok(())
@@ -373,6 +444,8 @@ fn import_ws_records(
         default_session_id: Some(session_id.to_string()),
     };
 
+    let mut prior = BatchPriorLookup::new(store);
+    let mut batch: Vec<(ParsedTurn, Option<i64>)> = Vec::new();
     let mut cur_frames: Vec<Value> = Vec::new();
     let mut cur_ts = 0.0;
     let mut cur_host = "chatgpt.com".to_string();
@@ -446,17 +519,21 @@ fn import_ws_records(
                     connection_id: None,
                     ws_frames: Some(std::mem::take(&mut cur_frames)),
                 };
-                if let Some(parsed) = parse_capture(&cap, Some(&hint), store, redactor, tokenizer) {
-                    let outcome = store.ingest_turn_with_idx(&parsed, pricing, Some(turn_idx))?;
-                    if outcome.skipped_duplicate {
-                        stats.turns_skipped += 1;
-                    } else {
-                        stats.turns_imported += 1;
-                    }
-                    last_resp_id = parsed.response_id.or(Some(completed_id));
+                if let Some(parsed) = parse_capture(&cap, Some(&hint), &prior, redactor, tokenizer)
+                {
+                    prior.record(&parsed);
+                    last_resp_id = parsed.response_id.clone().or(Some(completed_id));
+                    batch.push((parsed, Some(turn_idx)));
                     turn_idx += 1;
                 }
             }
+        }
+    }
+    for outcome in store.ingest_turns_batch(&batch, pricing)? {
+        if outcome.skipped_duplicate {
+            stats.turns_skipped += 1;
+        } else {
+            stats.turns_imported += 1;
         }
     }
     Ok(())

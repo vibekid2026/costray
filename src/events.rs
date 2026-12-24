@@ -212,8 +212,7 @@ fn skill_item_re() -> &'static Regex {
 fn skill_load_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r"^\s*Base directory for this skill:\s*(\S+)")
-            .expect("valid skill load regex")
+        Regex::new(r"^\s*Base directory for this skill:\s*(\S+)").expect("valid skill load regex")
     })
 }
 
@@ -272,10 +271,7 @@ pub fn bucket_of(wire_type: &str) -> Bucket {
         "system" => Bucket::System,
         "schema" => Bucket::Schema,
         "thinking" | "redacted_thinking" | "reasoning" | "hidden_reasoning" => Bucket::Thinking,
-        "tool_use"
-        | "server_tool_use"
-        | "function_call"
-        | "custom_tool_call"
+        "tool_use" | "server_tool_use" | "function_call" | "custom_tool_call"
         | "web_search_call" => Bucket::ToolUse,
         "tool_result"
         | "web_search_tool_result"

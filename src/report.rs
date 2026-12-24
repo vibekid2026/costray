@@ -51,7 +51,9 @@ fn csv_escape(s: &str) -> String {
 
 pub fn render_global_report(sessions: &[SessionSummary], format: ReportFormat) -> String {
     match format {
-        ReportFormat::Json => serde_json::to_string_pretty(sessions).unwrap_or_else(|_| "[]".into()),
+        ReportFormat::Json => {
+            serde_json::to_string_pretty(sessions).unwrap_or_else(|_| "[]".into())
+        }
         ReportFormat::Csv => {
             let mut out = String::from(
                 "session_id,agent,project,name,model,turns,cache_hit_pct,tokens,total_usd,last_seen\n",
@@ -85,8 +87,12 @@ pub fn render_global_report(sessions: &[SessionSummary], format: ReportFormat) -
                 total_turns,
                 format_usd(total_usd)
             );
-            out.push_str("| Agent | Project | Session | Model | Turns | Cache % | Tokens | Cost |\n");
-            out.push_str("|-------|---------|---------|-------|------:|--------:|-------:|-----:|\n");
+            out.push_str(
+                "| Agent | Project | Session | Model | Turns | Cache % | Tokens | Cost |\n",
+            );
+            out.push_str(
+                "|-------|---------|---------|-------|------:|--------:|-------:|-----:|\n",
+            );
             for s in sessions {
                 let label = if s.name.is_empty() { &s.id } else { &s.name };
                 let _ = writeln!(
@@ -207,8 +213,12 @@ pub fn render_session_report(
             }
 
             out.push_str("### Cost Breakdown\n\n");
-            out.push_str("| Group | Category | Tokens | Cached | Write | Fresh | Output | Total |\n");
-            out.push_str("|-------|----------|-------:|-------:|------:|------:|-------:|------:|\n");
+            out.push_str(
+                "| Group | Category | Tokens | Cached | Write | Fresh | Output | Total |\n",
+            );
+            out.push_str(
+                "|-------|----------|-------:|-------:|------:|------:|-------:|------:|\n",
+            );
             for c in &detail.categories {
                 let _ = writeln!(
                     out,

@@ -46,12 +46,7 @@ fn clean_upstream(raw: &str, strip_v1: bool, costray_active: bool) -> Option<Str
         return None;
     }
     if strip_v1 {
-        Some(
-            trimmed
-                .strip_suffix("/v1")
-                .unwrap_or(trimmed)
-                .to_string(),
-        )
+        Some(trimmed.strip_suffix("/v1").unwrap_or(trimmed).to_string())
     } else {
         Some(trimmed.to_string())
     }
@@ -142,7 +137,9 @@ pub async fn run_wrap(opts: WrapOptions) -> anyhow::Result<i32> {
     }
 
     let store = Arc::new(Store::open(&opts.db_path)?);
-    let pricing = Arc::new(PricingTable::load_with_overrides(opts.prices_path.as_deref()));
+    let pricing = Arc::new(PricingTable::load_with_overrides(
+        opts.prices_path.as_deref(),
+    ));
 
     let parent_env: Vec<(String, String)> = std::env::vars().collect();
     let (upstreams, _) = build_wrap_env(0, &parent_env);

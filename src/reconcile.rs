@@ -90,7 +90,10 @@ fn calibrate(
         1.0
     };
 
-    let is_think: Vec<bool> = events.iter().map(|e| e.bucket == Bucket::Thinking).collect();
+    let is_think: Vec<bool> = events
+        .iter()
+        .map(|e| e.bucket == Bucket::Thinking)
+        .collect();
     let think_count = is_think.iter().filter(|&&b| b).count();
     let non_think_count = n - think_count;
     let raw_think: u64 = events
@@ -175,9 +178,7 @@ pub fn reconcile_turn(input: &ReconcileInput, pricing: &PricingTable) -> Reconci
     }
 
     // Synthesize hidden reasoning event when provider bills reasoning tokens without visible thinking blocks.
-    if input.usage.output_reasoning > 0
-        && !outp.iter().any(|e| e.bucket == Bucket::Thinking)
-    {
+    if input.usage.output_reasoning > 0 && !outp.iter().any(|e| e.bucket == Bucket::Thinking) {
         outp.insert(
             0,
             RawEvent {
@@ -306,7 +307,7 @@ pub fn reconcile_turn(input: &ReconcileInput, pricing: &PricingTable) -> Reconci
     for e in &reconciled {
         bill_usd += e.usd;
         if e.raw.zone == Zone::Input && e.raw.section == Some(Section::Static) {
-            static_input_tokens += e.cal_tokens;
+            static_input_tokens += e.raw.raw_tokens as f64;
         }
         by_category.entry(e.category.clone()).or_default().add(e);
         let leaf = e

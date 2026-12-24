@@ -236,7 +236,8 @@ impl AppState {
         }
 
         // Group Agent -> Project -> Sessions
-        let mut by_agent: BTreeMap<String, BTreeMap<String, Vec<&SessionSummary>>> = BTreeMap::new();
+        let mut by_agent: BTreeMap<String, BTreeMap<String, Vec<&SessionSummary>>> =
+            BTreeMap::new();
         for s in filtered {
             by_agent
                 .entry(s.agent.clone())
@@ -630,7 +631,13 @@ impl AppState {
                         .summary
                         .id
                         .chars()
-                        .map(|c| if c.is_ascii_alphanumeric() || c == '-' || c == '_' { c } else { '_' })
+                        .map(|c| {
+                            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                                c
+                            } else {
+                                '_'
+                            }
+                        })
                         .collect();
                     let fname = format!("costray-{safe_id}.md");
                     match std::fs::write(&fname, md) {
@@ -748,11 +755,13 @@ fn push_tool_and_calls(
     if !tool_exp {
         return;
     }
-    let calls = drill_calls_cache.entry(tool_key.clone()).or_insert_with(|| {
-        store
-            .drill_calls(sid, &cat.group, &cat.label, Some(&t.tool))
-            .unwrap_or_default()
-    });
+    let calls = drill_calls_cache
+        .entry(tool_key.clone())
+        .or_insert_with(|| {
+            store
+                .drill_calls(sid, &cat.group, &cat.label, Some(&t.tool))
+                .unwrap_or_default()
+        });
     for (i, c) in calls.iter().enumerate() {
         rows.push(DrillRow {
             key: format!("{tool_key}|call:{i}"),

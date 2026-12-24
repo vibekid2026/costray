@@ -55,7 +55,14 @@ fn test_cli_demo_status_report_prices_inspect_flow() {
 
     // 3. costray report --all --format md|json|csv
     let md = Command::new(bin)
-        .args(["report", "--all", "--format", "md", "--db", db.to_str().unwrap()])
+        .args([
+            "report",
+            "--all",
+            "--format",
+            "md",
+            "--db",
+            db.to_str().unwrap(),
+        ])
         .output()
         .unwrap();
     assert!(md.status.success());
@@ -63,7 +70,14 @@ fn test_cli_demo_status_report_prices_inspect_flow() {
     assert!(md_txt.contains("| Agent |"), "md output:\n{md_txt}");
 
     let js = Command::new(bin)
-        .args(["report", "--all", "--format", "json", "--db", db.to_str().unwrap()])
+        .args([
+            "report",
+            "--all",
+            "--format",
+            "json",
+            "--db",
+            db.to_str().unwrap(),
+        ])
         .output()
         .unwrap();
     assert!(js.status.success());
@@ -71,7 +85,14 @@ fn test_cli_demo_status_report_prices_inspect_flow() {
     let first_sid = parsed[0]["id"].as_str().unwrap().to_string();
 
     let csv = Command::new(bin)
-        .args(["report", "--all", "--format", "csv", "--db", db.to_str().unwrap()])
+        .args([
+            "report",
+            "--all",
+            "--format",
+            "csv",
+            "--db",
+            db.to_str().unwrap(),
+        ])
         .output()
         .unwrap();
     assert!(csv.status.success());
@@ -142,6 +163,31 @@ fn test_tui_home_detail_drilldown_inspector_and_diagnostics_render() {
     let count = seed_demo_sessions(&store, &pricing).unwrap();
     assert!(count >= 3);
 
+    // Verify demo Claude session tracks Turn #4 as main (ignoring auxiliary Haiku Turn #2)
+    // and detects the dynamic playwright tool addition as a ToolSchemaChanged cache break.
+    let claude_detail = store
+        .get_session_detail("demo-claude-payments")
+        .unwrap()
+        .expect("demo-claude-payments present");
+    assert_eq!(
+        claude_detail
+            .latest_main_occupancy
+            .as_ref()
+            .map(|o| o.turn_idx),
+        Some(4),
+        "latest main turn should be Turn #4, not Turn #0"
+    );
+    assert_eq!(
+        claude_detail.diagnostics.cache_breaks.len(),
+        1,
+        "expected 1 ToolSchemaChanged cache break in demo session, got {:?}",
+        claude_detail.diagnostics.cache_breaks
+    );
+    assert_eq!(
+        claude_detail.diagnostics.cache_breaks[0].kind,
+        costray::diagnostics::CacheBreakKind::ToolSchemaChanged
+    );
+
     let mut app = AppState::new(Arc::clone(&store), Some(5.0), None).unwrap();
 
     for (w, h) in [(80, 24), (140, 42)] {
@@ -188,7 +234,9 @@ fn test_tui_home_detail_drilldown_inspector_and_diagnostics_render() {
         terminal.draw(|f| draw(f, &mut app)).unwrap();
         let diag_txt = buffer_text(&terminal);
         assert!(
-            diag_txt.contains("Cache") || diag_txt.contains("Savings") || diag_txt.contains("Diagnostics"),
+            diag_txt.contains("Cache")
+                || diag_txt.contains("Savings")
+                || diag_txt.contains("Diagnostics"),
             "expected diagnostics tab on {w}x{h}, got:\n{diag_txt}"
         );
 

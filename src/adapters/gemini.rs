@@ -212,7 +212,9 @@ pub fn parse(
     let mut msg_hashes = Vec::with_capacity(contents.len());
     let mut user_texts = Vec::new();
     for msg in &contents {
-        msg_hashes.push(content_hash(&serde_json::to_string(msg).unwrap_or_default()));
+        msg_hashes.push(content_hash(
+            &serde_json::to_string(msg).unwrap_or_default(),
+        ));
         let raw_role = msg.get("role").and_then(Value::as_str).unwrap_or("user");
         let role = if raw_role == "model" {
             "assistant"
@@ -221,7 +223,11 @@ pub fn parse(
         };
         if let Some(parts) = msg.get("parts").and_then(Value::as_array) {
             for part in parts {
-                if role == "user" && !part.get("thought").and_then(Value::as_bool).unwrap_or(false)
+                if role == "user"
+                    && !part
+                        .get("thought")
+                        .and_then(Value::as_bool)
+                        .unwrap_or(false)
                 {
                     if let Some(t) = part.get("text").and_then(Value::as_str) {
                         user_texts.push(t.to_string());
@@ -244,7 +250,11 @@ pub fn parse(
     let mut out_text_buf = String::new();
     for part in &out_parts {
         if let Some(t) = part.get("text").and_then(Value::as_str) {
-            if part.get("thought").and_then(Value::as_bool).unwrap_or(false) {
+            if part
+                .get("thought")
+                .and_then(Value::as_bool)
+                .unwrap_or(false)
+            {
                 out_thought_buf.push_str(t);
             } else {
                 out_text_buf.push_str(t);
@@ -304,7 +314,11 @@ pub fn parse(
         session_name,
         model,
         window_size: 1_048_576,
-        status: if capture.status == 0 { 200 } else { capture.status },
+        status: if capture.status == 0 {
+            200
+        } else {
+            capture.status
+        },
         ts: capture.ts,
         provider,
         thinking_r: 1.0,
@@ -395,7 +409,11 @@ fn parse_gemini_part(
         }];
     }
     if let Some(t) = part.get("text").and_then(Value::as_str) {
-        if part.get("thought").and_then(Value::as_bool).unwrap_or(false) {
+        if part
+            .get("thought")
+            .and_then(Value::as_bool)
+            .unwrap_or(false)
+        {
             let tok = tokenizer.count_str(t);
             let h = store_block(blocks, t.to_string());
             return vec![RawEvent {

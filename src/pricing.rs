@@ -163,69 +163,210 @@ impl PricingTable {
     pub fn default_embedded() -> Self {
         let entries: &[(&str, ModelPricing)] = &[
             // Anthropic Claude 4.x family (2025-2026)
-            ("claude-opus-4-8", ModelPricing::anthropic(5.0, 25.0, 1_000_000, true)),
-            ("claude-opus-4-7", ModelPricing::anthropic(5.0, 25.0, 1_000_000, true)),
-            ("claude-opus-4-6", ModelPricing::anthropic(5.0, 25.0, 1_000_000, true)),
-            ("claude-opus-4-5", ModelPricing::anthropic(5.0, 25.0, 200_000, true)),
-            ("claude-opus-4-1", ModelPricing::anthropic(15.0, 75.0, 200_000, false)),
-            ("claude-opus-4", ModelPricing::anthropic(15.0, 75.0, 200_000, false)),
-            ("claude-4-opus", ModelPricing::anthropic(15.0, 75.0, 200_000, false)),
-            ("claude-sonnet-4-6", ModelPricing::anthropic(3.0, 15.0, 1_000_000, true)),
-            ("claude-sonnet-4-5", ModelPricing::anthropic(3.0, 15.0, 200_000, true)),
-            ("claude-sonnet-4", ModelPricing::anthropic(3.0, 15.0, 1_000_000, true)),
-            ("claude-4-sonnet", ModelPricing::anthropic(3.0, 15.0, 1_000_000, true)),
-            ("claude-haiku-4-5", ModelPricing::anthropic(1.0, 5.0, 200_000, false)),
-            ("claude-haiku-4", ModelPricing::anthropic(1.0, 5.0, 200_000, false)),
-            ("claude-fable-5", ModelPricing::anthropic(10.0, 50.0, 1_000_000, true)),
+            (
+                "claude-opus-4-8",
+                ModelPricing::anthropic(5.0, 25.0, 1_000_000, true),
+            ),
+            (
+                "claude-opus-4-7",
+                ModelPricing::anthropic(5.0, 25.0, 1_000_000, true),
+            ),
+            (
+                "claude-opus-4-6",
+                ModelPricing::anthropic(5.0, 25.0, 1_000_000, true),
+            ),
+            (
+                "claude-opus-4-5",
+                ModelPricing::anthropic(5.0, 25.0, 200_000, true),
+            ),
+            (
+                "claude-opus-4-1",
+                ModelPricing::anthropic(15.0, 75.0, 200_000, false),
+            ),
+            (
+                "claude-opus-4",
+                ModelPricing::anthropic(15.0, 75.0, 200_000, false),
+            ),
+            (
+                "claude-4-opus",
+                ModelPricing::anthropic(15.0, 75.0, 200_000, false),
+            ),
+            (
+                "claude-sonnet-4-6",
+                ModelPricing::anthropic(3.0, 15.0, 1_000_000, true),
+            ),
+            (
+                "claude-sonnet-4-5",
+                ModelPricing::anthropic(3.0, 15.0, 200_000, true),
+            ),
+            (
+                "claude-sonnet-4",
+                ModelPricing::anthropic(3.0, 15.0, 1_000_000, true),
+            ),
+            (
+                "claude-4-sonnet",
+                ModelPricing::anthropic(3.0, 15.0, 1_000_000, true),
+            ),
+            (
+                "claude-haiku-4-5",
+                ModelPricing::anthropic(1.0, 5.0, 200_000, false),
+            ),
+            (
+                "claude-haiku-4",
+                ModelPricing::anthropic(1.0, 5.0, 200_000, false),
+            ),
+            (
+                "claude-fable-5",
+                ModelPricing::anthropic(10.0, 50.0, 1_000_000, true),
+            ),
             // Anthropic Claude 3.x family
-            ("claude-3-7-sonnet", ModelPricing::anthropic(3.0, 15.0, 200_000, false)),
-            ("claude-3-5-sonnet", ModelPricing::anthropic(3.0, 15.0, 200_000, false)),
-            ("claude-3-5-haiku", ModelPricing::anthropic(0.8, 4.0, 200_000, false)),
-            ("claude-3-opus", ModelPricing::anthropic(15.0, 75.0, 200_000, false)),
-            ("claude-3-haiku", ModelPricing::anthropic(0.25, 1.25, 200_000, false)),
+            (
+                "claude-3-7-sonnet",
+                ModelPricing::anthropic(3.0, 15.0, 200_000, false),
+            ),
+            (
+                "claude-3-5-sonnet",
+                ModelPricing::anthropic(3.0, 15.0, 200_000, false),
+            ),
+            (
+                "claude-3-5-haiku",
+                ModelPricing::anthropic(0.8, 4.0, 200_000, false),
+            ),
+            (
+                "claude-3-opus",
+                ModelPricing::anthropic(15.0, 75.0, 200_000, false),
+            ),
+            (
+                "claude-3-haiku",
+                ModelPricing::anthropic(0.25, 1.25, 200_000, false),
+            ),
             // OpenAI GPT-5 / Codex / o-series / GPT-4 family
-            ("gpt-5.5-pro", ModelPricing::openai(30.0, 180.0, 3.0, 1_050_000)),
+            (
+                "gpt-5.5-pro",
+                ModelPricing::openai(30.0, 180.0, 3.0, 1_050_000),
+            ),
             ("gpt-5.5", ModelPricing::openai(5.0, 30.0, 0.5, 1_050_000)),
-            ("gpt-5.4-pro", ModelPricing::openai(30.0, 180.0, 3.0, 1_050_000)),
-            ("gpt-5.4-mini", ModelPricing::openai(0.75, 4.5, 0.075, 272_000)),
-            ("gpt-5.4-nano", ModelPricing::openai(0.2, 1.25, 0.02, 272_000)),
+            (
+                "gpt-5.4-pro",
+                ModelPricing::openai(30.0, 180.0, 3.0, 1_050_000),
+            ),
+            (
+                "gpt-5.4-mini",
+                ModelPricing::openai(0.75, 4.5, 0.075, 272_000),
+            ),
+            (
+                "gpt-5.4-nano",
+                ModelPricing::openai(0.2, 1.25, 0.02, 272_000),
+            ),
             ("gpt-5.4", ModelPricing::openai(2.5, 15.0, 0.25, 1_050_000)),
-            ("gpt-5.3-chat-latest", ModelPricing::openai(1.75, 14.0, 0.175, 128_000)),
-            ("gpt-5.2-pro", ModelPricing::openai(21.0, 168.0, 10.5, 272_000)),
+            (
+                "gpt-5.3-chat-latest",
+                ModelPricing::openai(1.75, 14.0, 0.175, 128_000),
+            ),
+            (
+                "gpt-5.2-pro",
+                ModelPricing::openai(21.0, 168.0, 10.5, 272_000),
+            ),
             ("gpt-5.2", ModelPricing::openai(1.75, 14.0, 0.175, 272_000)),
             ("gpt-5.1", ModelPricing::openai(1.25, 10.0, 0.125, 272_000)),
             ("gpt-5-pro", ModelPricing::openai(15.0, 120.0, 7.5, 128_000)),
-            ("gpt-5-mini", ModelPricing::openai(0.25, 2.0, 0.025, 272_000)),
-            ("gpt-5-nano", ModelPricing::openai(0.05, 0.4, 0.005, 272_000)),
-            ("gpt-5-codex", ModelPricing::openai(1.25, 10.0, 0.125, 1_000_000)),
+            (
+                "gpt-5-mini",
+                ModelPricing::openai(0.25, 2.0, 0.025, 272_000),
+            ),
+            (
+                "gpt-5-nano",
+                ModelPricing::openai(0.05, 0.4, 0.005, 272_000),
+            ),
+            (
+                "gpt-5-codex",
+                ModelPricing::openai(1.25, 10.0, 0.125, 1_000_000),
+            ),
             ("gpt-5", ModelPricing::openai(1.25, 10.0, 0.125, 272_000)),
-            ("codex-mini-latest", ModelPricing::openai(1.5, 6.0, 0.375, 200_000)),
-            ("gpt-4.1-nano", ModelPricing::openai(0.1, 0.4, 0.025, 1_047_576)),
-            ("gpt-4.1-mini", ModelPricing::openai(0.4, 1.6, 0.1, 1_047_576)),
+            (
+                "codex-mini-latest",
+                ModelPricing::openai(1.5, 6.0, 0.375, 200_000),
+            ),
+            (
+                "gpt-4.1-nano",
+                ModelPricing::openai(0.1, 0.4, 0.025, 1_047_576),
+            ),
+            (
+                "gpt-4.1-mini",
+                ModelPricing::openai(0.4, 1.6, 0.1, 1_047_576),
+            ),
             ("gpt-4.1", ModelPricing::openai(2.0, 8.0, 0.5, 1_047_576)),
-            ("gpt-4o-mini", ModelPricing::openai(0.15, 0.6, 0.075, 128_000)),
+            (
+                "gpt-4o-mini",
+                ModelPricing::openai(0.15, 0.6, 0.075, 128_000),
+            ),
             ("gpt-4o", ModelPricing::openai(2.5, 10.0, 1.25, 128_000)),
             ("o4-mini", ModelPricing::openai(1.1, 4.4, 0.275, 200_000)),
             ("o3-mini", ModelPricing::openai(1.1, 4.4, 0.55, 200_000)),
             ("o3", ModelPricing::openai(2.0, 8.0, 0.5, 200_000)),
             ("o1", ModelPricing::openai(15.0, 60.0, 7.5, 200_000)),
             // Google Gemini 2.0 / 2.5 / 3.x family
-            ("gemini-3.1-pro-preview", ModelPricing::gemini(2.0, 12.0, 0.2, 1_048_576, true)),
-            ("gemini-3.1-pro", ModelPricing::gemini(2.0, 12.0, 0.2, 1_048_576, true)),
-            ("gemini-3.1-flash-lite", ModelPricing::gemini(0.25, 1.5, 0.025, 1_048_576, false)),
-            ("gemini-3-pro-preview", ModelPricing::gemini(2.0, 12.0, 0.2, 1_048_576, true)),
-            ("gemini-3-pro", ModelPricing::gemini(2.0, 12.0, 0.2, 1_048_576, true)),
-            ("gemini-3-flash", ModelPricing::gemini(0.5, 3.0, 0.05, 1_048_576, false)),
-            ("gemini-2.5-pro", ModelPricing::gemini(1.25, 10.0, 0.125, 1_048_576, true)),
-            ("gemini-2.5-flash-lite", ModelPricing::gemini(0.1, 0.4, 0.01, 1_048_576, false)),
-            ("gemini-2.5-flash", ModelPricing::gemini(0.3, 2.5, 0.03, 1_048_576, false)),
-            ("gemini-2.0-flash-lite", ModelPricing::gemini(0.075, 0.3, 0.01875, 1_048_576, false)),
-            ("gemini-2.0-flash", ModelPricing::gemini(0.1, 0.4, 0.025, 1_048_576, false)),
+            (
+                "gemini-3.1-pro-preview",
+                ModelPricing::gemini(2.0, 12.0, 0.2, 1_048_576, true),
+            ),
+            (
+                "gemini-3.1-pro",
+                ModelPricing::gemini(2.0, 12.0, 0.2, 1_048_576, true),
+            ),
+            (
+                "gemini-3.1-flash-lite",
+                ModelPricing::gemini(0.25, 1.5, 0.025, 1_048_576, false),
+            ),
+            (
+                "gemini-3-pro-preview",
+                ModelPricing::gemini(2.0, 12.0, 0.2, 1_048_576, true),
+            ),
+            (
+                "gemini-3-pro",
+                ModelPricing::gemini(2.0, 12.0, 0.2, 1_048_576, true),
+            ),
+            (
+                "gemini-3-flash",
+                ModelPricing::gemini(0.5, 3.0, 0.05, 1_048_576, false),
+            ),
+            (
+                "gemini-2.5-pro",
+                ModelPricing::gemini(1.25, 10.0, 0.125, 1_048_576, true),
+            ),
+            (
+                "gemini-2.5-flash-lite",
+                ModelPricing::gemini(0.1, 0.4, 0.01, 1_048_576, false),
+            ),
+            (
+                "gemini-2.5-flash",
+                ModelPricing::gemini(0.3, 2.5, 0.03, 1_048_576, false),
+            ),
+            (
+                "gemini-2.0-flash-lite",
+                ModelPricing::gemini(0.075, 0.3, 0.01875, 1_048_576, false),
+            ),
+            (
+                "gemini-2.0-flash",
+                ModelPricing::gemini(0.1, 0.4, 0.025, 1_048_576, false),
+            ),
             // DeepSeek / Qwen / Kimi / Llama (common coding agents & OpenRouter)
-            ("deepseek-chat", ModelPricing::openai(0.28, 0.42, 0.028, 131_072)),
-            ("deepseek-reasoner", ModelPricing::openai(0.28, 0.42, 0.028, 131_072)),
-            ("deepseek-r1", ModelPricing::openai(0.55, 2.19, 0.14, 131_072)),
-            ("deepseek-v3", ModelPricing::openai(0.28, 0.42, 0.028, 131_072)),
+            (
+                "deepseek-chat",
+                ModelPricing::openai(0.28, 0.42, 0.028, 131_072),
+            ),
+            (
+                "deepseek-reasoner",
+                ModelPricing::openai(0.28, 0.42, 0.028, 131_072),
+            ),
+            (
+                "deepseek-r1",
+                ModelPricing::openai(0.55, 2.19, 0.14, 131_072),
+            ),
+            (
+                "deepseek-v3",
+                ModelPricing::openai(0.28, 0.42, 0.028, 131_072),
+            ),
             ("qwen3-coder", ModelPricing::openai(0.2, 0.8, 0.02, 262_144)),
             ("kimi-k2", ModelPricing::openai(0.6, 2.5, 0.15, 262_144)),
         ];
@@ -313,7 +454,10 @@ impl PricingTable {
 
         for candidate in [lower.as_str(), no_bracket, no_provider, core, no_colon] {
             if let Some(&p) = self.models.get(candidate) {
-                return (p.apply_long_context(total_input_tokens), PricingStatus::Matched);
+                return (
+                    p.apply_long_context(total_input_tokens),
+                    PricingStatus::Matched,
+                );
             }
         }
 
@@ -430,12 +574,18 @@ mod tests {
         let table = PricingTable::default_embedded();
 
         let (s1, st1) = table.resolve("anthropic/claude-sonnet-4-6[1m]", 50_000);
-        assert!(matches!(st1, PricingStatus::Matched | PricingStatus::FamilyFallback));
+        assert!(matches!(
+            st1,
+            PricingStatus::Matched | PricingStatus::FamilyFallback
+        ));
         assert!(approx(s1.input, 3.0));
         assert!(approx(s1.output, 15.0));
 
         let (s2, st2) = table.resolve("claude-opus-4-7-20260416", 50_000);
-        assert!(matches!(st2, PricingStatus::Matched | PricingStatus::FamilyFallback));
+        assert!(matches!(
+            st2,
+            PricingStatus::Matched | PricingStatus::FamilyFallback
+        ));
         assert!(approx(s2.input, 5.0));
         assert!(approx(s2.output, 25.0));
 
@@ -463,10 +613,19 @@ mod tests {
 
     #[test]
     fn test_blended_1h_cache_write() {
-        assert!(approx(blended_cache_write_rate(3.75, 1000, 500, false), 3.75 * 1.3));
-        assert!(approx(blended_cache_write_rate(3.75, 1000, 2500, false), 3.75 * 1.6));
+        assert!(approx(
+            blended_cache_write_rate(3.75, 1000, 500, false),
+            3.75 * 1.3
+        ));
+        assert!(approx(
+            blended_cache_write_rate(3.75, 1000, 2500, false),
+            3.75 * 1.6
+        ));
         assert!(approx(blended_cache_write_rate(3.75, 0, 0, false), 3.75));
-        assert!(approx(blended_cache_write_rate(3.75, 1000, 0, true), 3.75 * 1.6));
+        assert!(approx(
+            blended_cache_write_rate(3.75, 1000, 0, true),
+            3.75 * 1.6
+        ));
     }
 
     #[test]
@@ -506,7 +665,11 @@ output = 5.0
 
         for bad in ["bad-negative", "bad-nan", "bad-inf"] {
             let (p, status) = table.resolve(bad, 10_000);
-            assert_eq!(status, PricingStatus::Unpriced, "expected {bad} to be rejected");
+            assert_eq!(
+                status,
+                PricingStatus::Unpriced,
+                "expected {bad} to be rejected"
+            );
             assert!(!p.input.is_nan() && p.input >= 0.0 && p.input.is_finite());
         }
     }

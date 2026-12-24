@@ -57,7 +57,11 @@ pub(crate) async fn handle_ws_upgrade(
     let capture_headers: Vec<(String, String)> = req
         .headers()
         .iter()
-        .filter_map(|(k, v)| v.to_str().ok().map(|vs| (k.as_str().to_string(), vs.to_string())))
+        .filter_map(|(k, v)| {
+            v.to_str()
+                .ok()
+                .map(|vs| (k.as_str().to_string(), vs.to_string()))
+        })
         .collect();
 
     let ws_scheme = if target_uri.scheme_str() == Some("https") {
@@ -127,7 +131,8 @@ pub(crate) async fn handle_ws_upgrade(
             warn!("failed to complete hyper WS upgrade");
             return;
         };
-        let client_ws = WebSocketStream::from_raw_socket(TokioIo::new(upgraded), Role::Server, None).await;
+        let client_ws =
+            WebSocketStream::from_raw_socket(TokioIo::new(upgraded), Role::Server, None).await;
         let (mut c_sink, mut c_stream) = client_ws.split();
         let (mut u_sink, mut u_stream) = upstream_ws.split();
 

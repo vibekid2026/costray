@@ -64,42 +64,91 @@ const SENSITIVE_STEMS: &[&str] = &[
     "cookie",
 ];
 
+enum Trigger {
+    Literal(&'static str),
+    BearerAsciiCi,
+}
+
+impl Trigger {
+    #[inline]
+    fn matches(&self, s: &str) -> bool {
+        match self {
+            Trigger::Literal(lit) => s.contains(lit),
+            Trigger::BearerAsciiCi => {
+                if s.len() < 27 {
+                    return false;
+                }
+                s.as_bytes()
+                    .windows(6)
+                    .any(|w| w.eq_ignore_ascii_case(b"bearer"))
+            }
+        }
+    }
+}
+
 struct ValuePatterns {
-    rules: Vec<(Regex, &'static str)>,
+    rules: Vec<(Trigger, Regex, &'static str)>,
 }
 
 fn value_patterns() -> &'static ValuePatterns {
     static PATTERNS: OnceLock<ValuePatterns> = OnceLock::new();
     PATTERNS.get_or_init(|| {
-        let defs: &[(&str, &str)] = &[
+        let defs: &[(Trigger, &str, &str)] = &[
             (
+                Trigger::Literal("-----BEGIN "),
                 r"-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----",
                 "<redacted:private_key>",
             ),
-            (r"sk-ant-[A-Za-z0-9_-]{20,}", "<redacted:anthropic_key>"),
             (
+                Trigger::Literal("sk-ant-"),
+                r"sk-ant-[A-Za-z0-9_-]{20,}",
+                "<redacted:anthropic_key>",
+            ),
+            (
+                Trigger::Literal("sk-"),
                 r"sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}",
                 "<redacted:openai_key>",
             ),
-            (r"AIza[0-9A-Za-z_-]{30,}", "<redacted:google_key>"),
             (
+                Trigger::Literal("AIza"),
+                r"AIza[0-9A-Za-z_-]{30,}",
+                "<redacted:google_key>",
+            ),
+            (
+                Trigger::Literal("gh"),
                 r"(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})",
                 "<redacted:github_token>",
             ),
-            (r"AKIA[0-9A-Z]{16}", "<redacted:aws_key>"),
-            (r"xox[baprs]-[A-Za-z0-9-]{10,}", "<redacted:slack_token>"),
             (
+                Trigger::Literal("AKIA"),
+                r"AKIA[0-9A-Z]{16}",
+                "<redacted:aws_key>",
+            ),
+            (
+                Trigger::Literal("xox"),
+                r"xox[baprs]-[A-Za-z0-9-]{10,}",
+                "<redacted:slack_token>",
+            ),
+            (
+                Trigger::BearerAsciiCi,
                 r"(?i)Bearer\s+[A-Za-z0-9._~+/-]{20,}=*",
                 "Bearer <redacted:bearer>",
             ),
             (
+                Trigger::Literal("="),
                 r"(?m)^((?:export\s+)?[A-Z0-9_]*(?:API_KEY|SECRET|TOKEN|PASSWORD|PRIVATE_KEY)[A-Z0-9_]*\s*=\s*)([^\s#<].*)$",
                 "${1}<redacted:env>",
             ),
         ];
         let rules = defs
             .iter()
-            .map(|(pat, rep)| (Regex::new(pat).expect("valid static redaction regex"), *rep))
+            .map(|(trig, pat, rep)| {
+                let t = match trig {
+                    Trigger::Literal(l) => Trigger::Literal(l),
+                    Trigger::BearerAsciiCi => Trigger::BearerAsciiCi,
+                };
+                (t, Regex::new(pat).expect("valid static redaction regex"), *rep)
+            })
             .collect();
         ValuePatterns { rules }
     })
@@ -143,6 +192,41 @@ fn split_key_tokens(key: &str) -> Vec<String> {
 }
 
 fn is_sensitive_json_key(key: &str) -> bool {
+    // Fast-path common non-sensitive LLM wire keys without heap allocation
+    if matches!(
+        key,
+        "role"
+            | "content"
+            | "type"
+            | "text"
+            | "id"
+            | "name"
+            | "input"
+            | "thinking"
+            | "signature"
+            | "tool_use_id"
+            | "model"
+            | "system"
+            | "tools"
+            | "messages"
+            | "usage"
+            | "description"
+            | "input_schema"
+            | "properties"
+            | "required"
+            | "parts"
+            | "candidates"
+            | "output"
+            | "arguments"
+            | "call_id"
+            | "status"
+            | "input_tokens"
+            | "output_tokens"
+            | "cache_read_input_tokens"
+            | "cache_creation_input_tokens"
+    ) {
+        return false;
+    }
     let lower = key.to_ascii_lowercase();
     if JSON_KEY_ALLOWLIST.contains(&lower.as_str()) {
         return false;
@@ -155,7 +239,10 @@ fn is_sensitive_json_key(key: &str) -> bool {
     for win in parts.windows(2) {
         if matches!(
             (win[0].as_str(), win[1].as_str()),
-            ("api" | "access" | "private" | "signing" | "client" | "session" | "auth", "key")
+            (
+                "api" | "access" | "private" | "signing" | "client" | "session" | "auth",
+                "key"
+            )
         ) {
             return true;
         }
@@ -222,15 +309,19 @@ impl Redactor {
     }
 
     pub fn redact_str(&self, input: &str) -> String {
-        if !self.enabled || input.is_empty() {
+        if !self.enabled || input.len() < 7 {
             return input.to_string();
         }
-        let mut current = input.to_string();
-        for (re, replacement) in &value_patterns().rules {
-            if let std::borrow::Cow::Owned(updated) = re.replace_all(&current, *replacement) {
-                current = updated;
+        let mut current: Option<String> = None;
+        for (trig, re, replacement) in &value_patterns().rules {
+            let slice = current.as_deref().unwrap_or(input);
+            if !trig.matches(slice) {
+                continue;
+            }
+            if let std::borrow::Cow::Owned(updated) = re.replace_all(slice, *replacement) {
+                current = Some(updated);
             }
         }
-        current
+        current.unwrap_or_else(|| input.to_string())
     }
 }

@@ -66,8 +66,14 @@ fn test_d1_codec_decodes_s_t_m_mk_md_references() {
     assert_eq!(decoded.len(), 2);
     assert_eq!(decoded[0]["request"]["system"], "System prompt text");
     assert_eq!(decoded[0]["request"]["tools"][0]["name"], "Read");
-    assert_eq!(decoded[0]["request"]["messages"].as_array().unwrap().len(), 2);
-    assert_eq!(decoded[1]["request"]["messages"].as_array().unwrap().len(), 3);
+    assert_eq!(
+        decoded[0]["request"]["messages"].as_array().unwrap().len(),
+        2
+    );
+    assert_eq!(
+        decoded[1]["request"]["messages"].as_array().unwrap().len(),
+        3
+    );
     assert_eq!(decoded[1]["request"]["messages"][2]["content"], "Next");
 }
 

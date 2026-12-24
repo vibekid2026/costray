@@ -42,7 +42,10 @@ pub fn parse(
             .cloned()
             .unwrap_or_default();
         let u = resp.get("usage").cloned();
-        let m = resp.get("model").and_then(Value::as_str).map(str::to_string);
+        let m = resp
+            .get("model")
+            .and_then(Value::as_str)
+            .map(str::to_string);
         let id = resp.get("id").and_then(Value::as_str).map(str::to_string);
         (blocks, u, m, id)
     };
@@ -154,10 +157,7 @@ pub fn parse(
     for msg in &messages {
         let msg_str = serde_json::to_string(msg).unwrap_or_default();
         msg_hashes.push(content_hash(&msg_str));
-        let role = msg
-            .get("role")
-            .and_then(Value::as_str)
-            .map(str::to_string);
+        let role = msg.get("role").and_then(Value::as_str).map(str::to_string);
         match msg.get("content") {
             Some(Value::String(s)) => {
                 if role.as_deref() == Some("user") {
@@ -220,7 +220,11 @@ pub fn parse(
         session_name,
         model,
         window_size,
-        status: if capture.status == 0 { 200 } else { capture.status },
+        status: if capture.status == 0 {
+            200
+        } else {
+            capture.status
+        },
         ts: capture.ts,
         provider: ProviderKind::Anthropic,
         thinking_r: ANTHROPIC_THINKING_R,

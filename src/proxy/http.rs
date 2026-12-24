@@ -161,7 +161,11 @@ pub(crate) async fn handle_request(
     let capture_headers: Vec<(String, String)> = req
         .headers()
         .iter()
-        .filter_map(|(k, v)| v.to_str().ok().map(|vs| (k.as_str().to_string(), vs.to_string())))
+        .filter_map(|(k, v)| {
+            v.to_str()
+                .ok()
+                .map(|vs| (k.as_str().to_string(), vs.to_string()))
+        })
         .collect();
 
     let upstream_host = target_uri.host().unwrap_or("").to_string();
@@ -188,7 +192,8 @@ pub(crate) async fn handle_request(
     let tap_max = state.tap_max_bytes;
 
     // Stream request body downstream while tapping up to tap_max bytes for matched endpoints
-    let (req_tx, req_rx) = tokio::sync::mpsc::unbounded_channel::<Result<Frame<Bytes>, Infallible>>();
+    let (req_tx, req_rx) =
+        tokio::sync::mpsc::unbounded_channel::<Result<Frame<Bytes>, Infallible>>();
     let (req_tap_tx, req_tap_rx) = tokio::sync::oneshot::channel::<Option<Vec<u8>>>();
     let mut incoming_body = req.into_body();
     tokio::spawn(async move {
@@ -219,7 +224,10 @@ pub(crate) async fn handle_request(
 
     let out_body: ProxyBody = BodyExt::boxed(StreamBody::new(UnboundedReceiverStream::new(req_rx)));
     let Ok(out_req) = out_builder.body(out_body) else {
-        return plain_error(StatusCode::BAD_GATEWAY, "costray: failed to build upstream request");
+        return plain_error(
+            StatusCode::BAD_GATEWAY,
+            "costray: failed to build upstream request",
+        );
     };
 
     let upstream_resp = match state.client.request(out_req).await {

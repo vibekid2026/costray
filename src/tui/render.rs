@@ -1,7 +1,9 @@
 use ratatui::layout::{Constraint, Direction, Layout, Rect};
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Borders, Cell, Clear, Paragraph, Row, Table, TableState, Tabs, Wrap};
+use ratatui::widgets::{
+    Block, Borders, Cell, Clear, Paragraph, Row, Table, TableState, Tabs, Wrap,
+};
 use ratatui::Frame;
 
 use crate::report::{format_tokens, format_ts, format_usd};
@@ -55,11 +57,7 @@ fn draw_header(frame: &mut Frame, app: &AppState, area: Rect) {
         let over = total_usd >= limit;
         spans.push(Span::raw("  │  "));
         spans.push(Span::styled(
-            format!(
-                "Budget: {} / {}",
-                format_usd(total_usd),
-                format_usd(limit)
-            ),
+            format!("Budget: {} / {}", format_usd(total_usd), format_usd(limit)),
             Style::default()
                 .fg(if over { Color::Red } else { Color::Green })
                 .add_modifier(Modifier::BOLD),
@@ -131,12 +129,19 @@ fn draw_home(frame: &mut Frame, app: &mut AppState, area: Rect) {
         title.push_str(&format!("│ Filter: /{}_ ", app.search_query));
     }
 
-    let header = Row::new(["Agent / Project / Session", "Turns", "Cache%", "Tokens", "Cost", "Updated"])
-        .style(
-            Style::default()
-                .fg(Color::DarkGray)
-                .add_modifier(Modifier::BOLD),
-        );
+    let header = Row::new([
+        "Agent / Project / Session",
+        "Turns",
+        "Cache%",
+        "Tokens",
+        "Cost",
+        "Updated",
+    ])
+    .style(
+        Style::default()
+            .fg(Color::DarkGray)
+            .add_modifier(Modifier::BOLD),
+    );
 
     let rows: Vec<Row> = app
         .home_rows
@@ -234,7 +239,11 @@ fn draw_detail(frame: &mut Frame, app: &mut AppState, area: Rect) {
             let segments: &[(&str, f64, Color)] = &[
                 ("Sys", occ.system_tokens, Color::Cyan),
                 ("MCP", occ.mcp_tools_tokens, Color::Magenta),
-                ("Tools", occ.system_tools_tokens + occ.skills_tokens, Color::Blue),
+                (
+                    "Tools",
+                    occ.system_tools_tokens + occ.skills_tokens,
+                    Color::Blue,
+                ),
                 ("Msgs", occ.messages_tokens, Color::Green),
                 ("Think", occ.thinking_tokens, Color::Yellow),
                 ("Out", occ.output_tokens, Color::White),
@@ -245,7 +254,10 @@ fn draw_detail(frame: &mut Frame, app: &mut AppState, area: Rect) {
                 let cells = ((tok / win) * bar_width as f64).round() as usize;
                 let clamped = cells.min(bar_width.saturating_sub(used_cells));
                 if clamped > 0 {
-                    bar_spans.push(Span::styled("█".repeat(clamped), Style::default().fg(color)));
+                    bar_spans.push(Span::styled(
+                        "█".repeat(clamped),
+                        Style::default().fg(color),
+                    ));
                     used_cells += clamped;
                 }
             }
@@ -325,12 +337,14 @@ fn draw_detail(frame: &mut Frame, app: &mut AppState, area: Rect) {
 }
 
 fn draw_cost_drilldown(frame: &mut Frame, app: &mut AppState, area: Rect) {
-    let header = Row::new(["Source", "Tokens", "Cached", "Write", "Fresh", "Output", "Total"])
-        .style(
-            Style::default()
-                .fg(Color::DarkGray)
-                .add_modifier(Modifier::BOLD),
-        );
+    let header = Row::new([
+        "Source", "Tokens", "Cached", "Write", "Fresh", "Output", "Total",
+    ])
+    .style(
+        Style::default()
+            .fg(Color::DarkGray)
+            .add_modifier(Modifier::BOLD),
+    );
 
     let rows: Vec<Row> = app
         .drill_rows
@@ -347,7 +361,9 @@ fn draw_cost_drilldown(frame: &mut Frame, app: &mut AppState, area: Rect) {
                 "  "
             };
             let style = match r.depth {
-                0 => Style::default().fg(Color::Cyan).add_modifier(Modifier::BOLD),
+                0 => Style::default()
+                    .fg(Color::Cyan)
+                    .add_modifier(Modifier::BOLD),
                 1 => Style::default().fg(Color::Magenta),
                 2 => Style::default().fg(Color::Yellow),
                 _ => Style::default().fg(Color::White),
@@ -403,9 +419,7 @@ fn draw_diagnostics(frame: &mut Frame, app: &AppState, area: Rect) {
 
         lines.push(Line::from(Span::styled(
             "Prompt Cache Breaks",
-            Style::default()
-                .fg(Color::Red)
-                .add_modifier(Modifier::BOLD),
+            Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
         )));
         if d.cache_breaks.is_empty() {
             lines.push(Line::from("  ✓ No prompt cache invalidations detected."));
@@ -522,7 +536,10 @@ fn draw_inspector_modal(frame: &mut Frame, modal: &crate::tui::app::InspectorMod
         .wrap(Wrap { trim: false })
         .block(
             Block::default()
-                .title(format!(" Block Inspector · {} (↑↓ scroll, Esc close) ", modal.title))
+                .title(format!(
+                    " Block Inspector · {} (↑↓ scroll, Esc close) ",
+                    modal.title
+                ))
                 .borders(Borders::ALL)
                 .border_style(Style::default().fg(Color::LightCyan)),
         );

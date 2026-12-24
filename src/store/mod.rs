@@ -1,10 +1,11 @@
 pub mod import_cost_xray;
 
+use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 
 use anyhow::Context;
-use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 
 use crate::adapters::{is_main_turn, ParsedTurn, PriorHistoryLookup, PriorTurnState, ProviderKind};
@@ -248,7 +249,8 @@ impl Store {
     fn init_conn(conn: Connection, enable_wal: bool) -> anyhow::Result<Self> {
         conn.busy_timeout(std::time::Duration::from_millis(5000))?;
         if enable_wal {
-            let _: String = conn.pragma_query_value(None, "journal_mode", |r| r.get(0))
+            let _: String = conn
+                .pragma_query_value(None, "journal_mode", |r| r.get(0))
                 .unwrap_or_default();
             let _ = conn.pragma_update(None, "journal_mode", "WAL");
             let _ = conn.pragma_update(None, "synchronous", "NORMAL");
@@ -274,6 +276,47 @@ impl Store {
         pricing: &PricingTable,
         explicit_turn_idx: Option<i64>,
     ) -> anyhow::Result<IngestOutcome> {
+        let mut guard = self.conn.lock().expect("store mutex poisoned");
+        let tx = guard.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut seen_blocks = HashSet::new();
+        let outcome =
+            Self::ingest_turn_in_tx(&tx, parsed, pricing, explicit_turn_idx, &mut seen_blocks)?;
+        tx.commit()?;
+        Ok(outcome)
+    }
+
+    pub fn ingest_turns_batch(
+        &self,
+        turns: &[(ParsedTurn, Option<i64>)],
+        pricing: &PricingTable,
+    ) -> anyhow::Result<Vec<IngestOutcome>> {
+        if turns.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut guard = self.conn.lock().expect("store mutex poisoned");
+        let tx = guard.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let mut seen_blocks = HashSet::new();
+        let mut outcomes = Vec::with_capacity(turns.len());
+        for (parsed, explicit_idx) in turns {
+            outcomes.push(Self::ingest_turn_in_tx(
+                &tx,
+                parsed,
+                pricing,
+                *explicit_idx,
+                &mut seen_blocks,
+            )?);
+        }
+        tx.commit()?;
+        Ok(outcomes)
+    }
+
+    fn ingest_turn_in_tx(
+        tx: &Transaction<'_>,
+        parsed: &ParsedTurn,
+        pricing: &PricingTable,
+        explicit_turn_idx: Option<i64>,
+        seen_blocks: &mut HashSet<String>,
+    ) -> anyhow::Result<IngestOutcome> {
         let use_output_reasoning_anchor = !matches!(parsed.provider, ProviderKind::Anthropic);
         let rec = reconcile_turn(
             &ReconcileInput {
@@ -285,9 +328,6 @@ impl Store {
             },
             pricing,
         );
-
-        let mut guard = self.conn.lock().expect("store mutex poisoned");
-        let tx = guard.transaction_with_behavior(TransactionBehavior::Immediate)?;
 
         // Check existing session metadata
         let existing_sess: Option<(i64, f64, f64, String, String)> = tx
@@ -382,9 +422,9 @@ impl Store {
             tool_names: parsed.tool_names.clone(),
         };
 
-        let cache_break = prev_main_fp.as_ref().and_then(|prev| {
-            detect_cache_break(prev, &cur_fp, &rec.rates, rec.blended_write_rate)
-        });
+        let cache_break = prev_main_fp
+            .as_ref()
+            .and_then(|prev| detect_cache_break(prev, &cur_fp, &rec.rates, rec.blended_write_rate));
 
         // Upsert session row first (FK target)
         let turn_cached: f64 = rec.events.iter().map(|e| e.cached).sum();
@@ -467,13 +507,15 @@ impl Store {
             )?;
         }
 
-        // Insert deduplicated blocks
+        // Insert deduplicated blocks (skip hashes already written in this transaction)
         {
             let mut stmt = tx.prepare_cached(
                 "INSERT OR IGNORE INTO blocks (hash, content, byte_len) VALUES (?1, ?2, ?3)",
             )?;
             for (h, content) in &parsed.blocks {
-                stmt.execute(params![h, content, content.len() as i64])?;
+                if seen_blocks.insert(h.clone()) {
+                    stmt.execute(params![h, content, content.len() as i64])?;
+                }
             }
         }
 
@@ -565,7 +607,6 @@ impl Store {
             }
         }
 
-        tx.commit()?;
         Ok(IngestOutcome {
             session_id: parsed.session_id.clone(),
             turn_idx: next_idx,
@@ -682,7 +723,11 @@ impl Store {
                  GROUP BY category_group, category_label",
             )?;
             let rows = stmt.query_map(params![tid], |r| {
-                Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, f64>(2)?))
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, f64>(2)?,
+                ))
             })?;
             for r in rows {
                 let (grp, lbl, tok) = r?;
@@ -864,7 +909,8 @@ impl Store {
                  ORDER BY usd DESC
                  LIMIT 200",
             )?;
-            let rows = stmt.query_map(params![session_id, group, label, tool_name], map_call_row)?;
+            let rows =
+                stmt.query_map(params![session_id, group, label, tool_name], map_call_row)?;
             for r in rows {
                 out.push(r?);
             }

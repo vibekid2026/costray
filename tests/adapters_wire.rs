@@ -112,20 +112,33 @@ fn test_anthropic_sse_and_arbitrary_chunk_splits() {
     assert!((parsed.thinking_r - 0.39).abs() < 1e-9);
 
     // Skill ad carved into Static / Skills
-    assert!(parsed
+    assert!(
+        parsed
+            .events
+            .iter()
+            .any(|e| e.section == Some(Section::Static)
+                && e.skill.as_deref() == Some("brainstorming"))
+    );
+    // Output blocks reconstructed (thinking + text + tool_use)
+    let out_events: Vec<_> = parsed
         .events
         .iter()
-        .any(|e| e.section == Some(Section::Static) && e.skill.as_deref() == Some("brainstorming")));
-    // Output blocks reconstructed (thinking + text + tool_use)
-    let out_events: Vec<_> = parsed.events.iter().filter(|e| e.zone == Zone::Output).collect();
+        .filter(|e| e.zone == Zone::Output)
+        .collect();
     assert_eq!(out_events.len(), 3);
     assert_eq!(out_events[0].bucket, Bucket::Thinking);
     assert_eq!(out_events[1].bucket, Bucket::Text);
     assert_eq!(out_events[2].bucket, Bucket::ToolUse);
     assert_eq!(out_events[2].tool.as_deref(), Some("Read"));
     // Secret inside tool_result redacted before persisting in blocks
-    assert!(parsed.blocks.iter().all(|(_, text)| !text.contains("sk-ant-api03-12345")));
-    assert!(parsed.blocks.iter().any(|(_, text)| text.contains("<redacted:anthropic_key>")));
+    assert!(parsed
+        .blocks
+        .iter()
+        .all(|(_, text)| !text.contains("sk-ant-api03-12345")));
+    assert!(parsed
+        .blocks
+        .iter()
+        .any(|(_, text)| text.contains("<redacted:anthropic_key>")));
 }
 
 #[test]
@@ -400,10 +413,9 @@ fn test_gemini_v1beta_and_v1internal_envelopes() {
     assert_eq!(pb.usage.fresh, 500);
     assert_eq!(pb.usage.output, 120);
     assert_eq!(pb.usage.output_reasoning, 40);
-    assert!(pb
-        .events
-        .iter()
-        .any(|e| e.zone == Zone::Input && e.section == Some(Section::Static) && e.tool.as_deref() == Some("mcp__git__status")));
+    assert!(pb.events.iter().any(|e| e.zone == Zone::Input
+        && e.section == Some(Section::Static)
+        && e.tool.as_deref() == Some("mcp__git__status")));
 
     // 2. Gemini CLI v1internal wrapped envelope
     let wrapped_req = json!({

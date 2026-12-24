@@ -25,8 +25,7 @@ use crate::tokenizer::TokenCounter;
 
 pub const LOOP_GUARD_HEADER: &str = "x-costray-loop-guard";
 
-pub(crate) type HttpClient =
-    Client<hyper_rustls::HttpsConnector<HttpConnector>, http::ProxyBody>;
+pub(crate) type HttpClient = Client<hyper_rustls::HttpsConnector<HttpConnector>, http::ProxyBody>;
 
 #[derive(Debug, Clone)]
 pub struct ProxyConfig {
@@ -111,16 +110,25 @@ pub fn resolve_upstream(path: &str, upstreams: &UpstreamConfig) -> Option<(Strin
 
     // Unprefixed fallback routing for drop-in tools
     if path.starts_with("/v1/messages") {
-        return Some((upstreams.anthropic.trim_end_matches('/').to_string(), path.to_string()));
+        return Some((
+            upstreams.anthropic.trim_end_matches('/').to_string(),
+            path.to_string(),
+        ));
     }
     if path.starts_with("/backend-api/codex") {
-        return Some((upstreams.codex.trim_end_matches('/').to_string(), path.to_string()));
+        return Some((
+            upstreams.codex.trim_end_matches('/').to_string(),
+            path.to_string(),
+        ));
     }
     if path.starts_with("/v1/chat/completions")
         || path.starts_with("/v1/responses")
         || path.starts_with("/responses")
     {
-        return Some((upstreams.openai.trim_end_matches('/').to_string(), path.to_string()));
+        return Some((
+            upstreams.openai.trim_end_matches('/').to_string(),
+            path.to_string(),
+        ));
     }
     if path.starts_with("/v1internal:") {
         return Some((
@@ -129,7 +137,10 @@ pub fn resolve_upstream(path: &str, upstreams: &UpstreamConfig) -> Option<(Strin
         ));
     }
     if path.contains(":generateContent") || path.contains(":streamGenerateContent") {
-        return Some((upstreams.gemini.trim_end_matches('/').to_string(), path.to_string()));
+        return Some((
+            upstreams.gemini.trim_end_matches('/').to_string(),
+            path.to_string(),
+        ));
     }
 
     None

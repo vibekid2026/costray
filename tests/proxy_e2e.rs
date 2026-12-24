@@ -94,7 +94,9 @@ async fn test_http_sse_streaming_passthrough_and_sqlite_ingest() {
         async move {
             let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
             tokio::spawn(async move {
-                let _ = tx.send(Ok::<Frame<Bytes>, std::convert::Infallible>(Frame::data(c1)));
+                let _ = tx.send(Ok::<Frame<Bytes>, std::convert::Infallible>(Frame::data(
+                    c1,
+                )));
                 tokio::time::sleep(Duration::from_millis(120)).await;
                 let _ = tx.send(Ok(Frame::data(c2)));
             });
@@ -252,7 +254,10 @@ async fn test_gzip_response_oversized_tap_cap_and_500_passthrough() {
     .await;
     assert_eq!(resp_gz.status(), StatusCode::OK);
     assert_eq!(
-        resp_gz.headers().get("content-encoding").and_then(|v| v.to_str().ok()),
+        resp_gz
+            .headers()
+            .get("content-encoding")
+            .and_then(|v| v.to_str().ok()),
         Some("gzip")
     );
     let raw_gz = resp_gz.into_body().collect().await.unwrap().to_bytes();
@@ -361,7 +366,12 @@ async fn test_openai_and_gemini_v1internal_routing() {
         handle.addr,
         "/openai/v1/chat/completions",
         &[("x-session-id", "s-openai")],
-        Bytes::from(serde_json::to_vec(&json!({"model": "gpt-5", "messages": [{"role": "user", "content": "hi"}]})).unwrap()),
+        Bytes::from(
+            serde_json::to_vec(
+                &json!({"model": "gpt-5", "messages": [{"role": "user", "content": "hi"}]}),
+            )
+            .unwrap(),
+        ),
     )
     .await;
     assert_eq!(r1.status(), StatusCode::OK);
@@ -371,7 +381,10 @@ async fn test_openai_and_gemini_v1internal_routing() {
         handle.addr,
         "/gemini/v1beta/models/gemini-2.5-pro:generateContent",
         &[("x-session-id", "s-gem-beta")],
-        Bytes::from(serde_json::to_vec(&json!({"contents": [{"role": "user", "parts": [{"text": "hi"}]}]})).unwrap()),
+        Bytes::from(
+            serde_json::to_vec(&json!({"contents": [{"role": "user", "parts": [{"text": "hi"}]}]}))
+                .unwrap(),
+        ),
     )
     .await;
     assert_eq!(r2.status(), StatusCode::OK);
@@ -412,7 +425,9 @@ async fn test_websocket_codex_live_turn_capture() {
                         "usage": {"input_tokens": 800, "output_tokens": 100, "input_tokens_details": {"cached_tokens": 400}}
                     }
                 });
-                ws.send(Message::Text(completed.to_string().into())).await.unwrap();
+                ws.send(Message::Text(completed.to_string().into()))
+                    .await
+                    .unwrap();
                 // Keep socket open well beyond poll window so we prove ingestion happens BEFORE socket closes
                 tokio::time::sleep(Duration::from_secs(5)).await;
             }
@@ -460,7 +475,10 @@ async fn test_websocket_codex_live_turn_capture() {
         "instructions": "Codex WS test",
         "input": [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Hello WS"}]}]
     });
-    client_ws.send(Message::Text(create.to_string().into())).await.unwrap();
+    client_ws
+        .send(Message::Text(create.to_string().into()))
+        .await
+        .unwrap();
     let reply = client_ws.next().await.unwrap().unwrap();
     assert!(reply.into_text().unwrap().contains("response.completed"));
 
@@ -538,18 +556,33 @@ async fn test_self_loop_prevention_and_unreachable_upstream() {
 fn test_wrap_env_injection_and_upstream_chaining() {
     // 1. Chains a custom upstream cleanly
     let parent = vec![
-        ("ANTHROPIC_BASE_URL".into(), "https://proxy.corp.example/claude".into()),
-        ("OPENAI_BASE_URL".into(), "https://llm.corp.example/v1".into()),
+        (
+            "ANTHROPIC_BASE_URL".into(),
+            "https://proxy.corp.example/claude".into(),
+        ),
+        (
+            "OPENAI_BASE_URL".into(),
+            "https://llm.corp.example/v1".into(),
+        ),
     ];
     let (upstreams, env) = build_wrap_env(19999, &parent);
     assert_eq!(upstreams.anthropic, "https://proxy.corp.example/claude");
     assert_eq!(upstreams.openai, "https://llm.corp.example");
 
     let env_map: std::collections::HashMap<String, String> = env.into_iter().collect();
-    assert_eq!(env_map["ANTHROPIC_BASE_URL"], "http://127.0.0.1:19999/anthropic");
-    assert_eq!(env_map["OPENAI_BASE_URL"], "http://127.0.0.1:19999/openai/v1");
+    assert_eq!(
+        env_map["ANTHROPIC_BASE_URL"],
+        "http://127.0.0.1:19999/anthropic"
+    );
+    assert_eq!(
+        env_map["OPENAI_BASE_URL"],
+        "http://127.0.0.1:19999/openai/v1"
+    );
     assert_eq!(env_map["GEMINI_API_BASE"], "http://127.0.0.1:19999/gemini");
-    assert_eq!(env_map["GOOGLE_GEMINI_BASE_URL"], "http://127.0.0.1:19999/gemini");
+    assert_eq!(
+        env_map["GOOGLE_GEMINI_BASE_URL"],
+        "http://127.0.0.1:19999/gemini"
+    );
     assert_eq!(
         env_map["CODE_ASSIST_ENDPOINT"],
         "http://127.0.0.1:19999/gemini-internal"
@@ -563,7 +596,10 @@ fn test_wrap_env_injection_and_upstream_chaining() {
     // 2. Ignores self-looping costray localhost URLs when COSTRAY_ACTIVE=1
     let nested_parent = vec![
         ("COSTRAY_ACTIVE".into(), "1".into()),
-        ("ANTHROPIC_BASE_URL".into(), "http://127.0.0.1:18080/anthropic".into()),
+        (
+            "ANTHROPIC_BASE_URL".into(),
+            "http://127.0.0.1:18080/anthropic".into(),
+        ),
     ];
     let (nested_upstreams, _) = build_wrap_env(20000, &nested_parent);
     assert_eq!(nested_upstreams.anthropic, "https://api.anthropic.com");

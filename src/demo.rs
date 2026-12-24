@@ -45,7 +45,14 @@ pub fn seed_demo_sessions(store: &Store, pricing: &PricingTable) -> anyhow::Resu
         "input_schema": {"type": "object", "properties": {"selector": {"type": "string"}}}
     }));
 
-    type DemoTurn<'a> = (i64, f64, &'a str, &'a [serde_json::Value], serde_json::Value, serde_json::Value);
+    type DemoTurn<'a> = (
+        i64,
+        f64,
+        &'a str,
+        &'a [serde_json::Value],
+        serde_json::Value,
+        serde_json::Value,
+    );
     let empty_tools: Vec<serde_json::Value> = Vec::new();
     let claude_turns: Vec<DemoTurn<'_>> = vec![
         (
@@ -155,7 +162,10 @@ pub fn seed_demo_sessions(store: &Store, pricing: &PricingTable) -> anyhow::Resu
             status: 200,
             request_headers: vec![
                 ("user-agent".into(), "claude-cli/2.1".into()),
-                ("x-claude-code-session-id".into(), "demo-claude-payments".into()),
+                (
+                    "x-claude-code-session-id".into(),
+                    "demo-claude-payments".into(),
+                ),
             ],
             response_content_type: "application/json".into(),
             request_body: serde_json::to_vec(&req)?,

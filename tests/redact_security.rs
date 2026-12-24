@@ -6,8 +6,14 @@ fn test_header_redaction_and_allowlist() {
     let r = Redactor::new(true);
     let headers = vec![
         ("Authorization".into(), "Bearer secret-jwt-value".into()),
-        ("X-Api-Key".into(), "sk-ant-api03-12345678901234567890".into()),
-        ("x-goog-api-key".into(), "AIzaSyA12345678901234567890123456789012".into()),
+        (
+            "X-Api-Key".into(),
+            "sk-ant-api03-12345678901234567890".into(),
+        ),
+        (
+            "x-goog-api-key".into(),
+            "AIzaSyA12345678901234567890123456789012".into(),
+        ),
         ("Cookie".into(), "sid=abc123".into()),
         ("Proxy-Authorization".into(), "Basic Zm9vOmJhcg==".into()),
         ("X-Custom-Secret".into(), "my-secret".into()),
@@ -21,8 +27,10 @@ fn test_header_redaction_and_allowlist() {
     ];
 
     let out = r.redact_headers(&headers);
-    let map: std::collections::HashMap<String, String> =
-        out.into_iter().map(|(k, v)| (k.to_ascii_lowercase(), v)).collect();
+    let map: std::collections::HashMap<String, String> = out
+        .into_iter()
+        .map(|(k, v)| (k.to_ascii_lowercase(), v))
+        .collect();
 
     for redacted in [
         "authorization",
@@ -32,16 +40,38 @@ fn test_header_redaction_and_allowlist() {
         "proxy-authorization",
         "x-custom-secret",
     ] {
-        assert_eq!(map.get(redacted).map(String::as_str), Some("<redacted>"), "header {redacted}");
+        assert_eq!(
+            map.get(redacted).map(String::as_str),
+            Some("<redacted>"),
+            "header {redacted}"
+        );
     }
 
-    assert_eq!(map.get("x-claude-code-session-id").map(String::as_str), Some("sess-42"));
+    assert_eq!(
+        map.get("x-claude-code-session-id").map(String::as_str),
+        Some("sess-42")
+    );
     assert_eq!(map.get("x-session-id").map(String::as_str), Some("sess-99"));
-    assert_eq!(map.get("x-costray-session-id").map(String::as_str), Some("cs-1"));
-    assert_eq!(map.get("anthropic-beta").map(String::as_str), Some("context-1m-2025-08-07"));
-    assert_eq!(map.get("anthropic-version").map(String::as_str), Some("2023-06-01"));
-    assert_eq!(map.get("openai-beta").map(String::as_str), Some("responses=v1"));
-    assert_eq!(map.get("user-agent").map(String::as_str), Some("claude-cli/2.1"));
+    assert_eq!(
+        map.get("x-costray-session-id").map(String::as_str),
+        Some("cs-1")
+    );
+    assert_eq!(
+        map.get("anthropic-beta").map(String::as_str),
+        Some("context-1m-2025-08-07")
+    );
+    assert_eq!(
+        map.get("anthropic-version").map(String::as_str),
+        Some("2023-06-01")
+    );
+    assert_eq!(
+        map.get("openai-beta").map(String::as_str),
+        Some("responses=v1")
+    );
+    assert_eq!(
+        map.get("user-agent").map(String::as_str),
+        Some("claude-cli/2.1")
+    );
 }
 
 #[test]
@@ -126,7 +156,9 @@ fn test_value_regex_scrubbing_in_tool_outputs() {
     });
 
     let out = r.redact_json(&payload);
-    let cleaned = out["messages"][0]["content"][0]["content"].as_str().unwrap();
+    let cleaned = out["messages"][0]["content"][0]["content"]
+        .as_str()
+        .unwrap();
 
     for leak in [
         "sk-ant-api03-ABCDEFGH",
@@ -142,7 +174,10 @@ fn test_value_regex_scrubbing_in_tool_outputs() {
         "supersecretvalue",
         "rk_live_1234567890",
     ] {
-        assert!(!cleaned.contains(leak), "secret leaked: {leak}\nin:\n{cleaned}");
+        assert!(
+            !cleaned.contains(leak),
+            "secret leaked: {leak}\nin:\n{cleaned}"
+        );
     }
 
     assert!(cleaned.contains("<redacted:anthropic_key>"));
@@ -161,7 +196,10 @@ fn test_value_regex_scrubbing_in_tool_outputs() {
 #[test]
 fn test_redactor_disabled_passthrough() {
     let r = Redactor::new(false);
-    let headers = vec![("Authorization".into(), "Bearer live-secret-12345678901234567890".into())];
+    let headers = vec![(
+        "Authorization".into(),
+        "Bearer live-secret-12345678901234567890".into(),
+    )];
     assert_eq!(r.redact_headers(&headers), headers);
     let payload = json!({"access_token": "raw", "text": "sk-ant-api03-12345678901234567890"});
     assert_eq!(r.redact_json(&payload), payload);

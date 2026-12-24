@@ -163,13 +163,10 @@ pub fn detect_cache_break(
     let (kind, detail) = classify_root_cause(prev_main, cur);
 
     let evicted_rewrote = evicted.min(cur.wire_rewrote);
-    let evicted_fresh = evicted
-        .saturating_sub(evicted_rewrote)
-        .min(cur.wire_fresh);
+    let evicted_fresh = evicted.saturating_sub(evicted_rewrote).min(cur.wire_fresh);
     let write_delta = (blended_write_rate - rates.cache_read).max(0.0);
     let fresh_delta = (rates.input - rates.cache_read).max(0.0);
-    let extra_usd = ((evicted_rewrote as f64 * write_delta)
-        + (evicted_fresh as f64 * fresh_delta))
+    let extra_usd = ((evicted_rewrote as f64 * write_delta) + (evicted_fresh as f64 * fresh_delta))
         .max(0.0)
         / 1_000_000.0;
 
@@ -182,10 +179,7 @@ pub fn detect_cache_break(
     })
 }
 
-fn classify_root_cause(
-    prev: &TurnFingerprint,
-    cur: &TurnFingerprint,
-) -> (CacheBreakKind, String) {
+fn classify_root_cause(prev: &TurnFingerprint, cur: &TurnFingerprint) -> (CacheBreakKind, String) {
     if !prev.model.is_empty() && !cur.model.is_empty() && prev.model != cur.model {
         return (
             CacheBreakKind::ModelSwitched,

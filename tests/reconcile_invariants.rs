@@ -44,7 +44,15 @@ fn test_conservation_laws_anthropic_with_thinking_and_mixed_cache_ttls() {
     };
 
     let events = vec![
-        ev(Zone::Input, Some(Section::Static), Bucket::System, 3_000, None, None, None),
+        ev(
+            Zone::Input,
+            Some(Section::Static),
+            Bucket::System,
+            3_000,
+            None,
+            None,
+            None,
+        ),
         ev(
             Zone::Input,
             Some(Section::Static),
@@ -90,8 +98,24 @@ fn test_conservation_laws_anthropic_with_thinking_and_mixed_cache_ttls() {
             None,
             Some("user"),
         ),
-        ev(Zone::Output, None, Bucket::Thinking, 1_500, None, None, Some("assistant")),
-        ev(Zone::Output, None, Bucket::Text, 1_400, None, None, Some("assistant")),
+        ev(
+            Zone::Output,
+            None,
+            Bucket::Thinking,
+            1_500,
+            None,
+            None,
+            Some("assistant"),
+        ),
+        ev(
+            Zone::Output,
+            None,
+            Bucket::Text,
+            1_400,
+            None,
+            None,
+            Some("assistant"),
+        ),
     ];
 
     let rec = reconcile_turn(
@@ -106,7 +130,10 @@ fn test_conservation_laws_anthropic_with_thinking_and_mixed_cache_ttls() {
     );
 
     assert_eq!(rec.pricing_status, PricingStatus::Matched);
-    assert_eq!(mcp_server(Some("mcp__github__search")).as_deref(), Some("github"));
+    assert_eq!(
+        mcp_server(Some("mcp__github__search")).as_deref(),
+        Some("github")
+    );
     assert_eq!(bucket_of("server_tool_use"), Bucket::ToolUse);
 
     let sum_in: f64 = rec
@@ -157,8 +184,24 @@ fn test_hidden_reasoning_synthesis_openai_gemini() {
         wire_cost_usd: None,
     };
     let events = vec![
-        ev(Zone::Input, Some(Section::Static), Bucket::System, 1_500, None, None, None),
-        ev(Zone::Output, None, Bucket::Text, 300, None, None, Some("assistant")),
+        ev(
+            Zone::Input,
+            Some(Section::Static),
+            Bucket::System,
+            1_500,
+            None,
+            None,
+            None,
+        ),
+        ev(
+            Zone::Output,
+            None,
+            Bucket::Text,
+            300,
+            None,
+            None,
+            Some("assistant"),
+        ),
     ];
 
     let rec = reconcile_turn(
@@ -204,8 +247,24 @@ fn test_openrouter_wire_cost_override() {
         wire_cost_usd: Some(0.1234),
     };
     let events = vec![
-        ev(Zone::Input, Some(Section::Static), Bucket::System, 2_000, None, None, None),
-        ev(Zone::Output, None, Bucket::Text, 500, None, None, Some("assistant")),
+        ev(
+            Zone::Input,
+            Some(Section::Static),
+            Bucket::System,
+            2_000,
+            None,
+            None,
+            None,
+        ),
+        ev(
+            Zone::Output,
+            None,
+            Bucket::Text,
+            500,
+            None,
+            None,
+            Some("assistant"),
+        ),
     ];
     let rec = reconcile_turn(
         &ReconcileInput {
@@ -254,8 +313,24 @@ fn test_degenerate_edge_cases_no_nan_or_panic() {
                 wire_cost_usd: Some(f64::NAN),
             },
             events: vec![
-                ev(Zone::Input, Some(Section::Messages), Bucket::Thinking, 50_000, None, None, None),
-                ev(Zone::Input, Some(Section::Messages), Bucket::Text, 0, None, None, Some("user")),
+                ev(
+                    Zone::Input,
+                    Some(Section::Messages),
+                    Bucket::Thinking,
+                    50_000,
+                    None,
+                    None,
+                    None,
+                ),
+                ev(
+                    Zone::Input,
+                    Some(Section::Messages),
+                    Bucket::Text,
+                    0,
+                    None,
+                    None,
+                    Some("user"),
+                ),
             ],
             thinking_r: 1.0,
             use_output_reasoning_anchor: true,
@@ -285,7 +360,8 @@ The following skills are available:
     assert_eq!(ads[0].name, "brainstorming");
     assert_eq!(ads[1].name, "systematic-debugging");
 
-    let loaded = detect_skill_load("Base directory for this skill: /opt/skills/brainstorming/\n# Content");
+    let loaded =
+        detect_skill_load("Base directory for this skill: /opt/skills/brainstorming/\n# Content");
     assert_eq!(loaded.as_deref(), Some("brainstorming"));
 
     let ad_ev = ev(
@@ -298,7 +374,10 @@ The following skills are available:
         None,
     );
     let cat = ad_ev.category();
-    assert_eq!((cat.group.as_str(), cat.label.as_str()), ("Static", "Skills"));
+    assert_eq!(
+        (cat.group.as_str(), cat.label.as_str()),
+        ("Static", "Skills")
+    );
 
     let load_ev = ev(
         Zone::Input,
@@ -310,5 +389,8 @@ The following skills are available:
         Some("user"),
     );
     let lcat = load_ev.category();
-    assert_eq!((lcat.group.as_str(), lcat.label.as_str()), ("Messages", "Skill loads"));
+    assert_eq!(
+        (lcat.group.as_str(), lcat.label.as_str()),
+        ("Messages", "Skill loads")
+    );
 }

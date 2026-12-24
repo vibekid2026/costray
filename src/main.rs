@@ -186,10 +186,9 @@ async fn main() -> anyhow::Result<()> {
 
             if tui {
                 let addr = handle.addr;
-                let tui_res = tokio::task::spawn_blocking(move || {
-                    run_tui(store, budget_val, Some(addr))
-                })
-                .await?;
+                let tui_res =
+                    tokio::task::spawn_blocking(move || run_tui(store, budget_val, Some(addr)))
+                        .await?;
                 handle.shutdown().await;
                 tui_res?;
             } else {
@@ -239,7 +238,11 @@ async fn main() -> anyhow::Result<()> {
             };
             let db_bytes = std::fs::metadata(&db_path).map(|m| m.len()).unwrap_or(0);
             println!("costray status");
-            println!("  DB Path      : {} ({:.1} KB)", db_path.display(), db_bytes as f64 / 1024.0);
+            println!(
+                "  DB Path      : {} ({:.1} KB)",
+                db_path.display(),
+                db_bytes as f64 / 1024.0
+            );
             println!("  Sessions     : {}", sessions.len());
             println!("  Turns        : {total_turns}");
             println!("  Dedup Blocks : {blocks}");
@@ -256,7 +259,9 @@ async fn main() -> anyhow::Result<()> {
             if all || session_id.is_none() {
                 let sessions = store.list_sessions()?;
                 if sessions.is_empty() && format == ReportFormat::Table {
-                    println!("No sessions recorded yet. Run `costray demo` or `costray wrap -- claude`.");
+                    println!(
+                        "No sessions recorded yet. Run `costray demo` or `costray wrap -- claude`."
+                    );
                 } else {
                     print!("{}", render_global_report(&sessions, format));
                 }
@@ -425,7 +430,10 @@ fn run_self_bench(turns: usize) -> anyhow::Result<()> {
     println!("costray self-benchmark ({turns} turns across 10 sessions)");
     println!("  Total wall time : {ms:.1} ms");
     println!("  Throughput      : {tps:.0} turns/sec");
-    println!("  Per-turn avg    : {:.3} ms/turn", ms / turns.max(1) as f64);
+    println!(
+        "  Per-turn avg    : {:.3} ms/turn",
+        ms / turns.max(1) as f64
+    );
     println!("  Dedup blocks    : {}", store.block_count()?);
     Ok(())
 }
