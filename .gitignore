@@ -1,0 +1,8 @@
+/target
+**/*.rs.bk
+.superpowers/
+.worktrees/
+*.db
+*.db-wal
+*.db-shm
+.DS_Store
