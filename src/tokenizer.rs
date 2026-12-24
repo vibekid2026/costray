@@ -35,6 +35,10 @@ impl TokenCounter {
         }
     }
 
+    pub fn warm(&self) {
+        let _ = shared_bpe();
+    }
+
     pub fn count_str(&self, text: &str) -> u64 {
         if text.is_empty() {
             return 0;
