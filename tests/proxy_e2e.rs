@@ -548,7 +548,8 @@ async fn test_self_loop_prevention_and_unreachable_upstream() {
     )
     .await;
     assert_eq!(resp_down.status(), StatusCode::BAD_GATEWAY);
-    assert!(t0.elapsed() < Duration::from_secs(2));
+    // Windows TCP loopback retries SYN for ~2.0s before returning WSAECONNREFUSED
+    assert!(t0.elapsed() < Duration::from_secs(5));
 
     handle.shutdown().await;
 }

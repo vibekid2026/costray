@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="915" height="548" viewBox="0 0 915 548">
+  <defs>
+    <style>
+      .t { font-family: 'JetBrains Mono', 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace; font-size: 13.5px; white-space: pre; }
+      .b { font-weight: 700; }
+      .title { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 12.5px; font-weight: 600; fill: #8b949e; }
+    </style>
+  </defs>
+  <rect x="0.5" y="0.5" width="914" height="547" rx="12" fill="#0d1117" stroke="#30363d" stroke-width="1"/>
+  <path d="M 1 12 Q 1 1 12 1 L 903 1 Q 914 1 914 12 L 914 36 L 1 36 Z" fill="#161b22"/>
+  <line x1="1" y1="36" x2="914" y2="36" stroke="#30363d" stroke-width="1"/>
+  <circle cx="20" cy="18.5" r="5.5" fill="#ff5f56"/>
+  <circle cx="38" cy="18.5" r="5.5" fill="#ffbd2e"/>
+  <circle cx="56" cy="18.5" r="5.5" fill="#27c93f"/>
+  <text x="457" y="23" text-anchor="middle" class="title">costray proxy --tui  ·  Home (Multi-Agent Sessions)</text>
+  <rect x="26.13" y="64.00" width="73.17" height="18.00" fill="#39c5cf"/>
+  <rect x="26.13" y="172.00" width="861.78" height="18.00" fill="#1f2937"/>
+  <path d="M 22.07 64.00 L 22.07 55.00 L 26.13 55.00" fill="none" stroke="#484f58" stroke-width="1.2"/>
+  <line x1="26.13" y1="55.00" x2="887.91" y2="55.00" stroke="#484f58" stroke-width="1.2"/>
+  <path d="M 887.91 55.00 L 891.98 55.00 L 891.98 64.00" fill="none" stroke="#484f58" stroke-width="1.2"/>
+  <line x1="22.07" y1="64.00" x2="22.07" y2="82.00" stroke="#484f58" stroke-width="1.2"/>
+  <text x="34.26" y="77.50" fill="#0d1117" class="t b" xml:space="preserve">costray</text>
+  <text x="115.56" y="77.50" fill="#e6edf3" class="t" xml:space="preserve">Spend: $0.772</text>
+  <line x1="241.58" y1="64.00" x2="241.58" y2="82.00" stroke="#e6edf3" stroke-width="1.2"/>
+  <text x="261.90" y="77.50" fill="#e6edf3" class="t" xml:space="preserve">Sessions: 3</text>
+  <line x1="371.66" y1="64.00" x2="371.66" y2="82.00" stroke="#e6edf3" stroke-width="1.2"/>
+  <text x="391.98" y="77.50" fill="#e6edf3" class="t" xml:space="preserve">Cache Hit: 60.3%</text>
+  <line x1="542.39" y1="64.00" x2="542.39" y2="82.00" stroke="#e6edf3" stroke-width="1.2"/>
+  <text x="562.71" y="77.50" fill="#3fb950" class="t b" xml:space="preserve">Budget: $0.772 / $5.00</text>
+  <line x1="761.90" y1="64.00" x2="761.90" y2="82.00" stroke="#e6edf3" stroke-width="1.2"/>
+  <text x="782.22" y="77.50" fill="#56d364" class="t b" xml:space="preserve">LIVE :18080</text>
+  <line x1="891.98" y1="64.00" x2="891.98" y2="82.00" stroke="#484f58" stroke-width="1.2"/>
+  <path d="M 22.07 82.00 L 22.07 91.00 L 26.13 91.00" fill="none" stroke="#484f58" stroke-width="1.2"/>
+  <line x1="26.13" y1="91.00" x2="887.91" y2="91.00" stroke="#484f58" stroke-width="1.2"/>
+  <path d="M 887.91 91.00 L 891.98 91.00 L 891.98 82.00" fill="none" stroke="#484f58" stroke-width="1.2"/>
+  <path d="M 22.07 118.00 L 22.07 109.00 L 26.13 109.00" fill="none" stroke="#39c5cf" stroke-width="1.2"/>
+  <text x="34.26" y="113.50" fill="#39c5cf" class="t" xml:space="preserve">Sessions</text>
+  <text x="107.43" y="113.50" fill="#39c5cf" class="t" xml:space="preserve">·</text>
+  <text x="123.69" y="113.50" fill="#39c5cf" class="t" xml:space="preserve">Sort: Recent</text>
+  <line x1="229.38" y1="109.00" x2="887.91" y2="109.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <path d="M 887.91 109.00 L 891.98 109.00 L 891.98 118.00" fill="none" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="118.00" x2="22.07" y2="136.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <text x="26.13" y="131.50" fill="#6e7681" class="t b" xml:space="preserve">Agent / Project / Session</text>
+  <text x="465.15" y="131.50" fill="#6e7681" class="t b" xml:space="preserve">Turns  Cache%  Tokens</text>
+  <text x="668.40" y="131.50" fill="#6e7681" class="t b" xml:space="preserve">Cost</text>
+  <text x="757.83" y="131.50" fill="#6e7681" class="t b" xml:space="preserve">Updated</text>
+  <line x1="891.98" y1="118.00" x2="891.98" y2="136.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="136.00" x2="22.07" y2="154.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <text x="26.13" y="149.50" fill="#39c5cf" class="t b" xml:space="preserve">▾ claude</text>
+  <text x="497.67" y="149.50" fill="#e6edf3" class="t" xml:space="preserve">5   51.9%</text>
+  <text x="603.36" y="149.50" fill="#e6edf3" class="t" xml:space="preserve">202.0k</text>
+  <text x="692.79" y="149.50" fill="#56d364" class="t" xml:space="preserve">$0.701</text>
+  <text x="757.83" y="149.50" fill="#6e7681" class="t" xml:space="preserve">2026-12-25 08:46</text>
+  <line x1="891.98" y1="136.00" x2="891.98" y2="154.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="154.00" x2="22.07" y2="172.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <text x="42.39" y="167.50" fill="#e3b341" class="t" xml:space="preserve">▾ /workspace/payments-api</text>
+  <text x="497.67" y="167.50" fill="#e6edf3" class="t" xml:space="preserve">5   51.9%</text>
+  <text x="603.36" y="167.50" fill="#e6edf3" class="t" xml:space="preserve">202.0k</text>
+  <text x="692.79" y="167.50" fill="#56d364" class="t" xml:space="preserve">$0.701</text>
+  <text x="757.83" y="167.50" fill="#6e7681" class="t" xml:space="preserve">2026-12-25 08:46</text>
+  <line x1="891.98" y1="154.00" x2="891.98" y2="172.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="172.00" x2="22.07" y2="190.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <text x="58.65" y="185.50" fill="#f0f6fc" class="t b" xml:space="preserve">• Refactor retry backoff in payments-api a… (clau</text>
+  <text x="497.67" y="185.50" fill="#e6edf3" class="t b" xml:space="preserve">5   51.9%</text>
+  <text x="603.36" y="185.50" fill="#e6edf3" class="t b" xml:space="preserve">202.0k</text>
+  <text x="692.79" y="185.50" fill="#56d364" class="t b" xml:space="preserve">$0.701</text>
+  <text x="757.83" y="185.50" fill="#6e7681" class="t b" xml:space="preserve">2026-12-25 08:46</text>
+  <line x1="891.98" y1="172.00" x2="891.98" y2="190.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="190.00" x2="22.07" y2="208.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <text x="26.13" y="203.50" fill="#39c5cf" class="t b" xml:space="preserve">▾ codex</text>
+  <text x="497.67" y="203.50" fill="#e6edf3" class="t" xml:space="preserve">2   80.0%</text>
+  <text x="611.49" y="203.50" fill="#e6edf3" class="t" xml:space="preserve">55.2k</text>
+  <text x="692.79" y="203.50" fill="#56d364" class="t" xml:space="preserve">$0.046</text>
+  <text x="757.83" y="203.50" fill="#6e7681" class="t" xml:space="preserve">2026-12-25 08:48</text>
+  <line x1="891.98" y1="190.00" x2="891.98" y2="208.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="208.00" x2="22.07" y2="226.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <text x="42.39" y="221.50" fill="#e3b341" class="t" xml:space="preserve">▾ /workspace/search-index</text>
+  <text x="497.67" y="221.50" fill="#e6edf3" class="t" xml:space="preserve">2   80.0%</text>
+  <text x="611.49" y="221.50" fill="#e6edf3" class="t" xml:space="preserve">55.2k</text>
+  <text x="692.79" y="221.50" fill="#56d364" class="t" xml:space="preserve">$0.046</text>
+  <text x="757.83" y="221.50" fill="#6e7681" class="t" xml:space="preserve">2026-12-25 08:48</text>
+  <line x1="891.98" y1="208.00" x2="891.98" y2="226.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="226.00" x2="22.07" y2="244.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <text x="58.65" y="239.50" fill="#f0f6fc" class="t" xml:space="preserve">• Optimize BM25 posting list SIMD intersec… (gpt-</text>
+  <text x="497.67" y="239.50" fill="#e6edf3" class="t" xml:space="preserve">2   80.0%</text>
+  <text x="611.49" y="239.50" fill="#e6edf3" class="t" xml:space="preserve">55.2k</text>
+  <text x="692.79" y="239.50" fill="#56d364" class="t" xml:space="preserve">$0.046</text>
+  <text x="757.83" y="239.50" fill="#6e7681" class="t" xml:space="preserve">2026-12-25 08:48</text>
+  <line x1="891.98" y1="226.00" x2="891.98" y2="244.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="244.00" x2="22.07" y2="262.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <text x="26.13" y="257.50" fill="#39c5cf" class="t b" xml:space="preserve">▾ gemini</text>
+  <text x="497.67" y="257.50" fill="#e6edf3" class="t" xml:space="preserve">1   77.8%</text>
+  <text x="611.49" y="257.50" fill="#e6edf3" class="t" xml:space="preserve">37.1k</text>
+  <text x="692.79" y="257.50" fill="#56d364" class="t" xml:space="preserve">$0.025</text>
+  <text x="757.83" y="257.50" fill="#6e7681" class="t" xml:space="preserve">2026-12-25 08:50</text>
+  <line x1="891.98" y1="244.00" x2="891.98" y2="262.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="262.00" x2="22.07" y2="280.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <text x="42.39" y="275.50" fill="#e3b341" class="t" xml:space="preserve">▾ /workspace/design-system</text>
+  <text x="497.67" y="275.50" fill="#e6edf3" class="t" xml:space="preserve">1   77.8%</text>
+  <text x="611.49" y="275.50" fill="#e6edf3" class="t" xml:space="preserve">37.1k</text>
+  <text x="692.79" y="275.50" fill="#56d364" class="t" xml:space="preserve">$0.025</text>
+  <text x="757.83" y="275.50" fill="#6e7681" class="t" xml:space="preserve">2026-12-25 08:50</text>
+  <line x1="891.98" y1="262.00" x2="891.98" y2="280.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="280.00" x2="22.07" y2="298.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <text x="58.65" y="293.50" fill="#f0f6fc" class="t" xml:space="preserve">• Audit Tailwind v4 theme tokens for dark … (gemi</text>
+  <text x="497.67" y="293.50" fill="#e6edf3" class="t" xml:space="preserve">1   77.8%</text>
+  <text x="611.49" y="293.50" fill="#e6edf3" class="t" xml:space="preserve">37.1k</text>
+  <text x="692.79" y="293.50" fill="#56d364" class="t" xml:space="preserve">$0.025</text>
+  <text x="757.83" y="293.50" fill="#6e7681" class="t" xml:space="preserve">2026-12-25 08:50</text>
+  <line x1="891.98" y1="280.00" x2="891.98" y2="298.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="298.00" x2="22.07" y2="316.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="891.98" y1="298.00" x2="891.98" y2="316.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="316.00" x2="22.07" y2="334.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="891.98" y1="316.00" x2="891.98" y2="334.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="334.00" x2="22.07" y2="352.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="891.98" y1="334.00" x2="891.98" y2="352.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="352.00" x2="22.07" y2="370.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="891.98" y1="352.00" x2="891.98" y2="370.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="370.00" x2="22.07" y2="388.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="891.98" y1="370.00" x2="891.98" y2="388.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="388.00" x2="22.07" y2="406.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="891.98" y1="388.00" x2="891.98" y2="406.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="406.00" x2="22.07" y2="424.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="891.98" y1="406.00" x2="891.98" y2="424.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="424.00" x2="22.07" y2="442.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="891.98" y1="424.00" x2="891.98" y2="442.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="442.00" x2="22.07" y2="460.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="891.98" y1="442.00" x2="891.98" y2="460.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="460.00" x2="22.07" y2="478.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="891.98" y1="460.00" x2="891.98" y2="478.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="22.07" y1="478.00" x2="22.07" y2="496.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="891.98" y1="478.00" x2="891.98" y2="496.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <path d="M 22.07 496.00 L 22.07 505.00 L 26.13 505.00" fill="none" stroke="#39c5cf" stroke-width="1.2"/>
+  <line x1="26.13" y1="505.00" x2="887.91" y2="505.00" stroke="#39c5cf" stroke-width="1.2"/>
+  <path d="M 887.91 505.00 L 891.98 505.00 L 891.98 496.00" fill="none" stroke="#39c5cf" stroke-width="1.2"/>
+  <text x="26.13" y="527.50" fill="#6e7681" class="t" xml:space="preserve">↑↓/jk move</text>
+  <text x="115.56" y="527.50" fill="#6e7681" class="t" xml:space="preserve">·</text>
+  <text x="131.82" y="527.50" fill="#6e7681" class="t" xml:space="preserve">Enter open/toggle</text>
+  <text x="278.16" y="527.50" fill="#6e7681" class="t" xml:space="preserve">·</text>
+  <text x="294.42" y="527.50" fill="#6e7681" class="t" xml:space="preserve">/ filter</text>
+  <text x="367.59" y="527.50" fill="#6e7681" class="t" xml:space="preserve">·</text>
+  <text x="383.85" y="527.50" fill="#6e7681" class="t" xml:space="preserve">s sort</text>
+  <text x="440.76" y="527.50" fill="#6e7681" class="t" xml:space="preserve">·</text>
+  <text x="457.02" y="527.50" fill="#6e7681" class="t" xml:space="preserve">r refresh</text>
+  <text x="538.32" y="527.50" fill="#6e7681" class="t" xml:space="preserve">·</text>
+  <text x="554.58" y="527.50" fill="#6e7681" class="t" xml:space="preserve">? help</text>
+  <text x="611.49" y="527.50" fill="#6e7681" class="t" xml:space="preserve">·</text>
+  <text x="627.75" y="527.50" fill="#6e7681" class="t" xml:space="preserve">q quit</text>
+</svg>

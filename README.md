@@ -7,12 +7,28 @@
 
 <p align="center">
   <a href="https://github.com/vibekid2026/costray/actions/workflows/ci.yml"><img src="https://github.com/vibekid2026/costray/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/vibekid2026/costray/releases"><img src="https://img.shields.io/github/v/release/vibekid2026/costray?display_name=tag&color=blue" alt="Release" /></a>
   <img src="https://img.shields.io/badge/rust-1.85%2B-orange.svg" alt="Rust 1.85+" />
   <img src="https://img.shields.io/badge/binary-12.8%20MB-blue.svg" alt="12.8 MB binary" />
   <img src="https://img.shields.io/badge/zero--CA-loopback%20only-brightgreen.svg" alt="Zero CA" />
   <img src="https://img.shields.io/badge/local--only-no%20telemetry-success.svg" alt="No Telemetry" />
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-yellow.svg" alt="MIT License" /></a>
 </p>
+
+<div align="center">
+  <p><strong>Context Window &amp; 4-Level MCP Cost Drilldown</strong> (live <code>ratatui</code> TUI rendered from <code>costray demo</code>)</p>
+  <img src="assets/costray-detail.svg" alt="costray Detail TUI: Context Window occupancy bar and 4-level cost breakdown down to mcp:playwright tools" width="820" />
+  <br/><br/>
+  <p><strong>Diagnostics &amp; Savings Advisor</strong> — pinpoints prompt cache breaks, unused MCP servers, and lingering tool bloat</p>
+  <img src="assets/costray-diagnostics.svg" alt="costray Diagnostics Tab: ToolSchemaChanged cache break, unused playwright MCP server, and heavy Read tool results" width="820" />
+</div>
+
+<details>
+<summary><strong>Preview Home Screen (Multi-Agent Session Tree: Claude Code · Codex · Gemini CLI)</strong></summary>
+<p align="center">
+  <img src="assets/costray-home.svg" alt="costray Home TUI: Multi-agent sessions grouped by agent, project, and session" width="820" />
+</p>
+</details>
 
 ---
 
@@ -23,13 +39,13 @@ AI coding agents (Claude Code, Codex, Gemini CLI, OpenCode, Aider, Cline) assemb
 - **Zero-mutation streaming reverse proxy** (HTTP/SSE + WebSocket, `p50 = 0.53 ms` loopback overhead, zero OS Root CA installation)
 - **Automated Prompt Cache-Break Diagnostics** (pinpoints exact turn, root cause, evicted tokens, and extra `$` wasted — without false alerts on normal growth or auxiliary Haiku calls)
 - **Context Bloat & Savings Advisor** (flags unused MCP servers & heavy lingering `tool_result` blocks with exact reclaimable `$`)
-- **Multi-layer Secret Redaction by default** (headers, compound JSON keys with LLM telemetry allowlist, and 9 compiled value regexes for `sk-ant-*`, `sk-*`, `AIza*`, `ghp_*`, `AKIA*`, `xox*`, `Bearer`, PEM private keys, and `.env` lines)
+- **Multi-layer Secret Redaction by default** (headers, compound JSON keys with LLM telemetry allowlist, and 9 compiled value regexes for `sk-ant-*`, `sk-*`, `AIza*`, `ghp_*`, `github_pat_*`, `AKIA*`, `xox*`, `Bearer`, PEM private keys, and `.env` lines)
 - **Bundled SQLite WAL store** with $O(1)$ content-addressed block deduplication + full read-only compatibility with existing `~/.cost-xray/sessions/` (`d1` delta codec)
 - **60fps interactive `ratatui` TUI** + `--budget` spend guardrails + Markdown / JSON / CSV report exporters
 
 ---
 
-## Live Output Preview (`costray demo`)
+## Live CLI Output Preview (`costray demo`)
 
 Try it in 2 seconds without configuring any agent:
 
@@ -61,8 +77,6 @@ Diagnostics & Savings:
   [UNUSED MCP]  playwright (3 tools, 4 turns, 0 calls) -> wasted $0.083
   [BLOAT]       Read (~48.3k tok x 3 turns) -> $0.369
 ```
-
-Run `costray` (no subcommand) to open the interactive `ratatui` TUI with live Context Window occupancy bars, 4-level cost drilldown (`Category → MCP Server → Tool → Turn Call → $O(1)$ Redacted Content Inspector`), and the Diagnostics & Savings tab.
 
 ---
 
@@ -115,14 +129,19 @@ costray bench --turns 500
 
 ### 1. Install
 
-```bash
-# Build & install from GitHub (requires Rust 1.85+)
-cargo install --git https://github.com/vibekid2026/costray
+**Prebuilt binary (macOS Apple Silicon / Intel & Linux — no Rust required, SHA-256 verified):**
 
-# Or clone and build locally
-git clone https://github.com/vibekid2026/costray.git
-cd costray
-cargo build --release
+```bash
+curl -fsSL https://raw.githubusercontent.com/vibekid2026/costray/main/install.sh | sh
+```
+
+- **Windows / Manual download:** grab the `.zip` / `.tar.gz` + `SHA256SUMS.txt` from [GitHub Releases](https://github.com/vibekid2026/costray/releases).
+- **Pin a specific version:** `COSTRAY_VERSION=v0.1.0 curl -fsSL https://raw.githubusercontent.com/vibekid2026/costray/main/install.sh | sh`
+
+**Or build from source (requires Rust 1.85+):**
+
+```bash
+cargo install --git https://github.com/vibekid2026/costray
 ```
 
 ### 2. Preview Immediately with Demo Sessions
