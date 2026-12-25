@@ -53,9 +53,13 @@ esac
 if [ -n "${COSTRAY_VERSION:-}" ]; then
   TAG="${COSTRAY_VERSION}"
 else
-  TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" \
-    | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
-    | head -n 1)"
+  LATEST_URL="$(curl -fsSLI -o /dev/null -w '%{url_effective}' "https://github.com/${REPO}/releases/latest" || true)"
+  TAG="$(printf '%s\n' "${LATEST_URL}" | sed -n 's|.*/releases/tag/\([^/?#]*\).*|\1|p' | head -n 1)"
+  if [ -z "${TAG}" ]; then
+    TAG="$(curl -fsSL "https://api.github.com/repos/${REPO}/releases/latest" 2>/dev/null \
+      | sed -n 's/.*"tag_name"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' \
+      | head -n 1 || true)"
+  fi
   if [ -z "${TAG}" ]; then
     echo "Could not determine latest release tag. Set COSTRAY_VERSION=v0.1.0 or build with cargo." >&2
     exit 1
